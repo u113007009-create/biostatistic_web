@@ -318,6 +318,11 @@ body {
   color: #ffffff;
 }
 
+.park-tab.active[data-tab="kitchen"] {
+  background: var(--tama-coral);
+  color: #ffffff;
+}
+
 .tab-panel {
   display: none;
   animation: fadePixel 0.18s steps(4, end);
@@ -478,6 +483,11 @@ body {
   font-size: 0.91rem;
   color: var(--ink);
   box-shadow: 2px 2px 0 #dce4f7;
+}
+
+.field input[type="number"]::-webkit-inner-spin-button,
+.field input[type="number"]::-webkit-outer-spin-button {
+  opacity: 1;
 }
 
 .field input:focus,
@@ -676,14 +686,117 @@ table.data-table tbody tr:hover {
 /* Plot Studio Layout */
 .plot-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.95fr);
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
   align-items: start;
 }
 
-@media (max-width: 1024px) {
-  .plot-layout {
+.plot-preview-card,
+.plot-settings-card {
+  width: 100%;
+}
+
+.plot-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.plot-settings-grid .control-section {
+  margin-bottom: 0;
+}
+
+.palette-select-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.palette-swatches {
+  display: flex;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.palette-swatch {
+  width: 13px;
+  height: 22px;
+  border: 1px solid rgba(28, 32, 56, 0.35);
+  border-radius: 3px;
+}
+
+.colormap-preview {
+  width: 82px;
+  height: 18px;
+  border: 1px solid var(--ink);
+  border-radius: 4px;
+}
+
+.color-value {
+  color: var(--text-muted);
+  font: 0.75rem ui-monospace, monospace;
+}
+
+.kitchen-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.kitchen-intro {
+  margin: -4px 0 0;
+  color: var(--text-muted);
+}
+
+.kitchen-empty {
+  padding: 18px;
+  border: 2px dashed var(--ink);
+  border-radius: 10px;
+  background: #fffaf0;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.kitchen-dish {
+  margin-top: 14px;
+  padding: 16px 18px;
+  border: 2px solid var(--ink);
+  border-left: 9px solid var(--tama-mint);
+  border-radius: 10px;
+  background: #fbfff8;
+  box-shadow: var(--shadow-pixel-sm);
+}
+
+.kitchen-dish h3 {
+  margin: 0 0 8px;
+  font-family: "DotGothic16", "Noto Sans TC", sans-serif;
+}
+
+.kitchen-dish p {
+  margin: 6px 0 0;
+}
+
+.kitchen-note {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.kitchen-disclaimer {
+  margin: 16px 0 0;
+  color: var(--text-muted);
+  font-size: 0.86rem;
+}
+
+@media (max-width: 900px) {
+  .plot-settings-grid {
     grid-template-columns: 1fr;
+  }
+
+  .kitchen-heading {
+    flex-direction: column;
   }
 }
 

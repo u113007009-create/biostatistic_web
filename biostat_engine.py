@@ -130,18 +130,13 @@ def register_font(font_path: str, alias: str = "Noto Sans TC") -> str:
 
 def _resolve_font_family(requested: str) -> List[str]:
     reg = STATE["registered_fonts"]
+    cjk_fonts = list(dict.fromkeys(
+        font for alias, font in reg.items()
+        if ("TC" in alias or "JhengHei" in alias) and font != reg.get(requested)
+    ))
     if requested in reg:
-        return [reg[requested], "DejaVu Sans"]
-    if requested == "Noto Sans TC":
-        for k, v in reg.items():
-            if "Sans" in k:
-                return [v, "DejaVu Sans"]
-    if requested == "Noto Serif TC":
-        for k, v in reg.items():
-            if "Serif" in k:
-                return [v, "DejaVu Serif"]
-    fallback_cjk = [v for v in reg.values()]
-    return [requested] + fallback_cjk + ["DejaVu Sans"]
+        return [reg[requested]] + cjk_fonts + ["DejaVu Sans"]
+    return [requested] + cjk_fonts + ["DejaVu Sans"]
 
 
 def inspect_and_clean(payload_json: str) -> str:
@@ -268,6 +263,32 @@ def inspect_and_clean(payload_json: str) -> str:
                 and n_unique == n_rows
                 and re.search(r"(^id$|_id$|^no\.?$|^編號|^序號|patient)", col, re.I)
             )
+            unique_values = valid_series.drop_duplicates().tolist()
+            numeric_codes = {float(value) for value in unique_values}
+            is_binary_coding = bool(unique_values) and numeric_codes.issubset({0.0, 1.0})
+            levels = ["0", "1"] if is_binary_coding else [
+                str(int(value)) if isinstance(value, (int, float, np.number)) and float(value).is_integer() else str(value)
+                for value in unique_values
+            ] if n_unique <= 8 else []
+            status_name_hint = bool(
+                re.search(r"(status|event|outcome|death|dead|censor|relapse|recurrence|事件|狀態|死亡|設限|復發|存活|生存)", col, re.I)
+            )
+            time_name_hint = bool(
+                re.search(r"(time|follow.?up|duration|survival|days?|weeks?|months?|years?|date|hour|minute|時間|追蹤|存活|生存|天數|週數|月數|年數|小時|分鐘)", col, re.I)
+            )
+            binary_candidate = n_unique == 2
+            is_zero_one = len(unique_values) == 2 and {float(value) for value in unique_values} == {0.0, 1.0}
+            event_status_candidate = (
+                (binary_candidate and (is_zero_one or status_name_hint))
+                or (n_unique == 1 and (is_binary_coding or status_name_hint))
+            )
+            time_candidate = bool(
+                n_unique > 2
+                and len(valid_series) > 0
+                and float(valid_series.min()) >= 0
+                and not is_id
+                and time_name_hint
+            )
             col_meta.append({
                 "name": col,
                 "type": "numeric",
@@ -279,6 +300,10 @@ def inspect_and_clean(payload_json: str) -> str:
                 "false_samples": false_samples,
                 "unique_n": n_unique,
                 "low_card_numeric": is_low_card,
+                "levels": levels,
+                "binary_candidate": binary_candidate,
+                "event_status_candidate": event_status_candidate,
+                "time_candidate": time_candidate,
                 "is_id": is_id,
                 "mean": float(valid_series.mean()) if len(valid_series) > 0 else None,
                 "sd": float(valid_series.std(ddof=1)) if len(valid_series) > 1 else None,
@@ -308,6 +333,15 @@ def inspect_and_clean(payload_json: str) -> str:
                 and re.search(r"(^id$|_id$|^no\.?$|^編號|^序號|patient)", col, re.I)
             )
             top_cats = [str(k) for k in valid_cat.value_counts().head(8).index.tolist()]
+            status_name_hint = bool(
+                re.search(r"(status|event|outcome|death|dead|censor|relapse|recurrence|事件|狀態|死亡|設限|復發|存活|生存)", col, re.I)
+            )
+            status_label_hint = bool(
+                {"event", "death", "dead", "censored", "censor", "alive", "yes", "no", "true", "false",
+                 "發生", "未發生", "死亡", "存活", "設限", "删失", "復發", "未復發"}
+                & {value.strip().lower() for value in top_cats}
+            )
+            binary_candidate = n_unique == 2
             col_meta.append({
                 "name": col,
                 "type": "categorical",
@@ -319,6 +353,13 @@ def inspect_and_clean(payload_json: str) -> str:
                 "false_samples": [],
                 "unique_n": n_unique,
                 "low_card_numeric": False,
+                "levels": top_cats if n_unique <= 8 else [],
+                "binary_candidate": binary_candidate,
+                "event_status_candidate": (
+                    (binary_candidate and (status_name_hint or status_label_hint))
+                    or (n_unique == 1 and (status_name_hint or status_label_hint))
+                ),
+                "time_candidate": False,
                 "is_id": is_id,
                 "categories": top_cats,
             })
@@ -366,7 +407,15 @@ def _to_numeric_series(df: pd.DataFrame, col: str) -> pd.Series:
 
 def _to_cat_series(df: pd.DataFrame, col: str) -> pd.Series:
     s = df[col].copy()
-    return s.where(~pd.isna(s), None).map(lambda x: None if x is None else (str(int(x)) if isinstance(x, float) and x.is_integer() else str(x)))
+
+    def format_value(value: Any) -> Optional[str]:
+        if pd.isna(value):
+            return None
+        if isinstance(value, (float, np.floating)) and float(value).is_integer():
+            return str(int(value))
+        return str(value)
+
+    return s.map(format_value)
 
 
 def _sig_stars(p: Optional[float]) -> str:
@@ -379,6 +428,16 @@ def _sig_stars(p: Optional[float]) -> str:
     if p < 0.05:
         return "*"
     return "ns"
+
+
+def _mann_whitney_test(a: np.ndarray, b: np.ndarray) -> Tuple[float, float]:
+    combined = np.concatenate((a, b))
+    if np.all(combined == combined[0]):
+        return float(len(a) * len(b) / 2), 1.0
+    u_stat, p_value = stats.mannwhitneyu(a, b, alternative="two-sided")
+    if not np.isfinite(p_value):
+        raise ValueError("Mann–Whitney U 檢定無法估算，請檢查資料分布。")
+    return float(u_stat), float(p_value)
 
 
 def _numeric_summary(arr: np.ndarray, total_rows: int) -> Dict[str, Any]:
@@ -508,6 +567,11 @@ def run_ttest(payload_json: str) -> str:
     mode: str = payload["mode"]  # 'independent', 'paired', 'one_sample'
     missing_mode: str = payload.get("missing_mode", "pairwise")
     alpha: float = float(payload.get("alpha", 0.05))
+    analysis_method: str = payload.get("analysis_method", "both")
+    if analysis_method not in ("both", "parametric", "nonparametric"):
+        raise ValueError("分析方法只能選擇有母數、無母數或同時比較。")
+    include_parametric = analysis_method in ("both", "parametric")
+    include_nonparametric = analysis_method in ("both", "nonparametric")
 
     if mode == "independent":
         dep_var = payload["dep_var"]
@@ -523,65 +587,70 @@ def run_ttest(payload_json: str) -> str:
 
         a_vals = num_s[cat_s == group_a].dropna().to_numpy(dtype=float)
         b_vals = num_s[cat_s == group_b].dropna().to_numpy(dtype=float)
-        if len(a_vals) < 2 or len(b_vals) < 2:
-            raise ValueError("每組至少需要 2 筆有效數值才能進行獨立樣本 t 檢定。")
+        min_group_n = 2 if include_parametric else 1
+        if len(a_vals) < min_group_n or len(b_vals) < min_group_n:
+            raise ValueError(f"每組至少需要 {min_group_n} 筆有效數值才能進行所選的獨立樣本檢定。")
 
         na, nb = len(a_vals), len(b_vals)
         ma, mb = float(np.mean(a_vals)), float(np.mean(b_vals))
-        sda, sdb = float(np.std(a_vals, ddof=1)), float(np.std(b_vals, ddof=1))
-        sea, seb = sda / math.sqrt(na), sdb / math.sqrt(nb)
-
-        # Levene's test with center='mean' matches SPSS
-        lev_f, lev_p = stats.levene(a_vals, b_vals, center="mean")
-
-        # Student's t-test (equal variances assumed)
-        t_stud, p_stud = stats.ttest_ind(a_vals, b_vals, equal_var=True)
-        df_stud = na + nb - 2
         mean_diff = ma - mb
-        sp2 = (((na - 1) * (sda ** 2)) + ((nb - 1) * (sdb ** 2))) / df_stud
-        sp = math.sqrt(sp2)
-        se_stud = sp * math.sqrt(1.0 / na + 1.0 / nb)
-        t_crit_stud = float(stats.t.ppf(1.0 - alpha / 2.0, df=df_stud))
-        ci_stud = (mean_diff - t_crit_stud * se_stud, mean_diff + t_crit_stud * se_stud)
+        student = welch = levene = None
+        effect_size = {"cohens_d": None, "hedges_g": None}
+        if include_parametric:
+            sda, sdb = float(np.std(a_vals, ddof=1)), float(np.std(b_vals, ddof=1))
+            lev_f, lev_p = stats.levene(a_vals, b_vals, center="mean")
+            t_stud, p_stud = stats.ttest_ind(a_vals, b_vals, equal_var=True)
+            df_stud = na + nb - 2
+            sp2 = (((na - 1) * (sda ** 2)) + ((nb - 1) * (sdb ** 2))) / df_stud
+            sp = math.sqrt(sp2)
+            se_stud = sp * math.sqrt(1.0 / na + 1.0 / nb)
+            t_crit_stud = float(stats.t.ppf(1.0 - alpha / 2.0, df=df_stud))
+            ci_stud = (mean_diff - t_crit_stud * se_stud, mean_diff + t_crit_stud * se_stud)
 
-        # Welch's t-test (equal variances not assumed)
-        t_welch, p_welch = stats.ttest_ind(a_vals, b_vals, equal_var=False)
-        va, vb = (sda ** 2) / na, (sdb ** 2) / nb
-        se_welch = math.sqrt(va + vb)
-        df_welch = ((va + vb) ** 2) / (((va ** 2) / (na - 1)) + ((vb ** 2) / (nb - 1)))
-        t_crit_welch = float(stats.t.ppf(1.0 - alpha / 2.0, df=df_welch))
-        ci_welch = (mean_diff - t_crit_welch * se_welch, mean_diff + t_crit_welch * se_welch)
+            t_welch, p_welch = stats.ttest_ind(a_vals, b_vals, equal_var=False)
+            va, vb = (sda ** 2) / na, (sdb ** 2) / nb
+            se_welch = math.sqrt(va + vb)
+            welch_df_denominator = ((va ** 2) / (na - 1)) + ((vb ** 2) / (nb - 1))
+            df_welch = ((va + vb) ** 2) / welch_df_denominator if welch_df_denominator > 0 else float("nan")
+            t_crit_welch = float(stats.t.ppf(1.0 - alpha / 2.0, df=df_welch)) if math.isfinite(df_welch) else float("nan")
+            ci_welch = (mean_diff - t_crit_welch * se_welch, mean_diff + t_crit_welch * se_welch)
 
-        cohens_d = mean_diff / sp if sp > 0 else 0.0
-        # Hedges' g correction factor J
-        j_corr = 1.0 - (3.0 / (4.0 * (na + nb) - 9.0))
-        hedges_g = cohens_d * j_corr
+            cohens_d = mean_diff / sp if sp > 0 else 0.0
+            j_corr = 1.0 - (3.0 / (4.0 * (na + nb) - 9.0))
+            effect_size = {"cohens_d": cohens_d, "hedges_g": cohens_d * j_corr}
+            levene = {"f": float(lev_f), "p": float(lev_p), "equal_var_suggested": bool(lev_p >= alpha)}
+            student = {
+                "t": float(t_stud), "df": float(df_stud), "p": float(p_stud),
+                "sig": _sig_stars(float(p_stud)),
+                "mean_diff": mean_diff, "se_diff": se_stud,
+                "ci_low": ci_stud[0], "ci_high": ci_stud[1],
+            }
+            welch = {
+                "t": float(t_welch), "df": float(df_welch), "p": float(p_welch),
+                "sig": _sig_stars(float(p_welch)),
+                "mean_diff": mean_diff, "se_diff": se_welch,
+                "ci_low": ci_welch[0], "ci_high": ci_welch[1],
+            }
 
-        u_stat, u_p = stats.mannwhitneyu(a_vals, b_vals, alternative="two-sided")
+        mann_whitney = None
+        if include_nonparametric:
+            u_stat, u_p = _mann_whitney_test(a_vals, b_vals)
+            mann_whitney = {"u": u_stat, "p": u_p, "sig": _sig_stars(u_p)}
 
         return json.dumps(_clean_json_val({
             "mode": "independent",
+            "analysis_method": analysis_method,
             "dep_var": dep_var,
             "group_var": group_var,
             "groups": [
                 {"name": group_a, **_numeric_summary(a_vals, int((cat_s == group_a).sum()))},
                 {"name": group_b, **_numeric_summary(b_vals, int((cat_s == group_b).sum()))},
             ],
-            "levene": {"f": float(lev_f), "p": float(lev_p), "equal_var_suggested": bool(lev_p >= alpha)},
-            "student": {
-                "t": float(t_stud), "df": float(df_stud), "p": float(p_stud),
-                "sig": _sig_stars(float(p_stud)),
-                "mean_diff": mean_diff, "se_diff": se_stud,
-                "ci_low": ci_stud[0], "ci_high": ci_stud[1],
-            },
-            "welch": {
-                "t": float(t_welch), "df": float(df_welch), "p": float(p_welch),
-                "sig": _sig_stars(float(p_welch)),
-                "mean_diff": mean_diff, "se_diff": se_welch,
-                "ci_low": ci_welch[0], "ci_high": ci_welch[1],
-            },
-            "effect_size": {"cohens_d": cohens_d, "hedges_g": hedges_g},
-            "mann_whitney": {"u": float(u_stat), "p": float(u_p), "sig": _sig_stars(float(u_p))},
+            "levene": levene,
+            "student": student,
+            "welch": welch,
+            "effect_size": effect_size,
+            "mann_whitney": mann_whitney,
         }))
 
     elif mode == "paired":
@@ -594,31 +663,51 @@ def run_ttest(payload_json: str) -> str:
         s1 = _to_numeric_series(work_df, var1)
         s2 = _to_numeric_series(work_df, var2)
         pair_df = pd.DataFrame({"v1": s1, "v2": s2}).dropna()
-        if len(pair_df) < 2:
-            raise ValueError("至少需要 2 對完整數值才能進行成對樣本 t 檢定。")
+        min_pairs = 2 if include_parametric else 1
+        if len(pair_df) < min_pairs:
+            raise ValueError(f"至少需要 {min_pairs} 對完整數值才能進行所選的成對樣本檢定。")
 
         x1 = pair_df["v1"].to_numpy(dtype=float)
         x2 = pair_df["v2"].to_numpy(dtype=float)
         diff = x1 - x2
         n = len(diff)
-        df_p = n - 1
         mean_diff = float(np.mean(diff))
-        sd_diff = float(np.std(diff, ddof=1))
-        se_diff = sd_diff / math.sqrt(n)
-        t_stat, p_val = stats.ttest_rel(x1, x2)
-        t_crit = float(stats.t.ppf(1.0 - alpha / 2.0, df=df_p))
-        ci_low = mean_diff - t_crit * se_diff
-        ci_high = mean_diff + t_crit * se_diff
-        cohens_dz = mean_diff / sd_diff if sd_diff > 0 else 0.0
-        r_pair, p_pair = stats.pearsonr(x1, x2) if (np.std(x1) > 0 and np.std(x2) > 0) else (None, None)
+        paired_t = None
+        effect_size = {"cohens_dz": None}
+        paired_corr = {"r": None, "p": None}
+        if include_parametric:
+            df_p = n - 1
+            sd_diff = float(np.std(diff, ddof=1))
+            se_diff = sd_diff / math.sqrt(n)
+            t_stat, p_val = stats.ttest_rel(x1, x2)
+            t_crit = float(stats.t.ppf(1.0 - alpha / 2.0, df=df_p))
+            ci_low = mean_diff - t_crit * se_diff
+            ci_high = mean_diff + t_crit * se_diff
+            cohens_dz = mean_diff / sd_diff if sd_diff > 0 else 0.0
+            r_pair, p_pair = stats.pearsonr(x1, x2) if (np.std(x1) > 0 and np.std(x2) > 0) else (None, None)
+            effect_size = {"cohens_dz": cohens_dz}
+            paired_corr = {"r": float(r_pair) if r_pair is not None else None, "p": float(p_pair) if p_pair is not None else None}
+            paired_t = {
+                "t": float(t_stat), "df": float(df_p), "p": float(p_val),
+                "sig": _sig_stars(float(p_val)),
+                "mean_diff": mean_diff, "sd_diff": sd_diff, "se_diff": se_diff,
+                "ci_low": ci_low, "ci_high": ci_high,
+            }
 
-        try:
-            w_stat, w_p = stats.wilcoxon(x1, x2)
-        except Exception:
-            w_stat, w_p = None, None
+        wilcoxon = None
+        if include_nonparametric:
+            if not np.any(diff):
+                wilcoxon = {"w": None, "p": None, "sig": "-", "note": "所有配對差值皆為 0，Wilcoxon 無法估算。"}
+            else:
+                try:
+                    w_stat, w_p = stats.wilcoxon(x1, x2)
+                    wilcoxon = {"w": float(w_stat), "p": float(w_p), "sig": _sig_stars(float(w_p)), "note": None}
+                except ValueError:
+                    wilcoxon = {"w": None, "p": None, "sig": "-", "note": "Wilcoxon 無法估算，請檢查有效差值。"}
 
         return json.dumps(_clean_json_val({
             "mode": "paired",
+            "analysis_method": analysis_method,
             "var1": var1,
             "var2": var2,
             "summary": [
@@ -626,19 +715,10 @@ def run_ttest(payload_json: str) -> str:
                 {"name": var2, **_numeric_summary(x2, len(work_df))},
                 {"name": f"差值 ({var1} - {var2})", **_numeric_summary(diff, len(work_df))},
             ],
-            "paired_corr": {"r": float(r_pair) if r_pair is not None else None, "p": float(p_pair) if p_pair is not None else None},
-            "paired_t": {
-                "t": float(t_stat), "df": float(df_p), "p": float(p_val),
-                "sig": _sig_stars(float(p_val)),
-                "mean_diff": mean_diff, "sd_diff": sd_diff, "se_diff": se_diff,
-                "ci_low": ci_low, "ci_high": ci_high,
-            },
-            "effect_size": {"cohens_dz": cohens_dz},
-            "wilcoxon": {
-                "w": float(w_stat) if w_stat is not None else None,
-                "p": float(w_p) if w_p is not None else None,
-                "sig": _sig_stars(float(w_p)) if w_p is not None else "-",
-            },
+            "paired_corr": paired_corr,
+            "paired_t": paired_t,
+            "effect_size": effect_size,
+            "wilcoxon": wilcoxon,
         }))
 
     elif mode == "one_sample":
@@ -646,32 +726,52 @@ def run_ttest(payload_json: str) -> str:
         test_value = float(payload.get("test_value", 0.0))
         work_df = df.dropna() if missing_mode == "listwise" else df
         x = _to_numeric_series(work_df, var1).dropna().to_numpy(dtype=float)
-        if len(x) < 2:
-            raise ValueError("至少需要 2 筆有效數值才能進行單一樣本 t 檢定。")
+        min_n = 2 if include_parametric else 1
+        if len(x) < min_n:
+            raise ValueError(f"至少需要 {min_n} 筆有效數值才能進行所選的單一樣本檢定。")
         n = len(x)
-        df_1 = n - 1
         mean = float(np.mean(x))
-        sd = float(np.std(x, ddof=1))
-        se = sd / math.sqrt(n)
         mean_diff = mean - test_value
-        t_stat, p_val = stats.ttest_1samp(x, popmean=test_value)
-        t_crit = float(stats.t.ppf(1.0 - alpha / 2.0, df=df_1))
-        ci_low = mean_diff - t_crit * se
-        ci_high = mean_diff + t_crit * se
-        cohens_d = mean_diff / sd if sd > 0 else 0.0
-
-        return json.dumps(_clean_json_val({
-            "mode": "one_sample",
-            "var1": var1,
-            "test_value": test_value,
-            "summary": _numeric_summary(x, len(work_df)),
-            "one_sample_t": {
+        one_sample_t = None
+        effect_size = {"cohens_d": None}
+        if include_parametric:
+            df_1 = n - 1
+            sd = float(np.std(x, ddof=1))
+            se = sd / math.sqrt(n)
+            t_stat, p_val = stats.ttest_1samp(x, popmean=test_value)
+            t_crit = float(stats.t.ppf(1.0 - alpha / 2.0, df=df_1))
+            ci_low = mean_diff - t_crit * se
+            ci_high = mean_diff + t_crit * se
+            cohens_d = mean_diff / sd if sd > 0 else 0.0
+            effect_size = {"cohens_d": cohens_d}
+            one_sample_t = {
                 "t": float(t_stat), "df": float(df_1), "p": float(p_val),
                 "sig": _sig_stars(float(p_val)),
                 "mean_diff": mean_diff, "se": se,
                 "ci_low": ci_low, "ci_high": ci_high,
-            },
-            "effect_size": {"cohens_d": cohens_d},
+            }
+
+        wilcoxon = None
+        if include_nonparametric:
+            differences = x - test_value
+            if not np.any(differences):
+                wilcoxon = {"w": None, "p": None, "sig": "-", "note": "所有觀察值都等於基準值，Wilcoxon 無法估算。"}
+            else:
+                try:
+                    w_stat, w_p = stats.wilcoxon(differences)
+                    wilcoxon = {"w": float(w_stat), "p": float(w_p), "sig": _sig_stars(float(w_p)), "note": None}
+                except ValueError:
+                    wilcoxon = {"w": None, "p": None, "sig": "-", "note": "Wilcoxon 無法估算，請檢查相對於基準值的差值。"}
+
+        return json.dumps(_clean_json_val({
+            "mode": "one_sample",
+            "analysis_method": analysis_method,
+            "var1": var1,
+            "test_value": test_value,
+            "summary": _numeric_summary(x, len(work_df)),
+            "one_sample_t": one_sample_t,
+            "effect_size": effect_size,
+            "wilcoxon": wilcoxon,
         }))
 
     raise ValueError(f"不支援的 t 檢定模式: {mode}")
@@ -698,6 +798,18 @@ def _welch_anova(arrays: List[np.ndarray]) -> Tuple[float, float, float, float]:
     return f_welch, df1, df2, p_welch
 
 
+def _holm_adjust(p_values: List[float]) -> List[float]:
+    if not p_values:
+        return []
+    ordered_indices = np.argsort(p_values)
+    adjusted = np.empty(len(p_values), dtype=float)
+    running_max = 0.0
+    for rank, index in enumerate(ordered_indices):
+        running_max = max(running_max, (len(p_values) - rank) * p_values[index])
+        adjusted[index] = min(1.0, running_max)
+    return adjusted.tolist()
+
+
 def run_anova(payload_json: str) -> str:
     payload = json.loads(payload_json)
     df = _get_clean_df()
@@ -705,6 +817,11 @@ def run_anova(payload_json: str) -> str:
     factor_var = payload["factor_var"]
     missing_mode: str = payload.get("missing_mode", "pairwise")
     alpha: float = float(payload.get("alpha", 0.05))
+    analysis_method: str = payload.get("analysis_method", "both")
+    if analysis_method not in ("both", "parametric", "nonparametric"):
+        raise ValueError("分析方法只能選擇有母數、無母數或同時比較。")
+    include_parametric = analysis_method in ("both", "parametric")
+    include_nonparametric = analysis_method in ("both", "nonparametric")
 
     work_df = df.dropna() if missing_mode == "listwise" else df
     sub_df = pd.DataFrame({
@@ -724,68 +841,101 @@ def run_anova(payload_json: str) -> str:
 
     if len(arrays) < 2:
         raise ValueError("單因子 ANOVA 至少需要 2 個有效組別。")
-    if any(len(a) < 2 for a in arrays):
-        raise ValueError("ANOVA 每個組別至少需有 2 筆有效數值。")
+    min_group_n = 2 if include_parametric else 1
+    if any(len(a) < min_group_n for a in arrays):
+        raise ValueError(f"每個組別至少需有 {min_group_n} 筆有效數值才能進行所選的多組檢定。")
 
     all_vals = np.concatenate(arrays)
     n_total = len(all_vals)
     k = len(arrays)
-    grand_mean = float(np.mean(all_vals))
-
-    ss_between = float(sum(len(a) * ((np.mean(a) - grand_mean) ** 2) for a in arrays))
-    ss_within = float(sum(np.sum((a - np.mean(a)) ** 2) for a in arrays))
-    ss_total = ss_between + ss_within
     df_between = k - 1
-    df_within = n_total - k
-    df_total = n_total - 1
-    ms_between = ss_between / df_between
-    ms_within = ss_within / df_within if df_within > 0 else 0.0
-    f_stat, p_val = stats.f_oneway(*arrays)
-
-    eta_sq = ss_between / ss_total if ss_total > 0 else 0.0
-    omega_sq = ((ss_between - df_between * ms_within) / (ss_total + ms_within)) if (ss_total + ms_within) > 0 else 0.0
-    omega_sq = max(0.0, omega_sq)
-
-    lev_f, lev_p = stats.levene(*arrays, center="mean")
-    f_w, df1_w, df2_w, p_w = _welch_anova(arrays)
-    kw_h, kw_p = stats.kruskal(*arrays)
-
-    # Tukey HSD post-hoc
-    tukey_rows = []
-    try:
-        res = stats.tukey_hsd(*arrays)
-        ci = res.confidence_interval(confidence_level=1.0 - alpha)
-        for i in range(k):
-            for j in range(i + 1, k):
-                mean_diff = float(np.mean(arrays[i]) - np.mean(arrays[j]))
-                p_adj = float(res.pvalue[i, j])
-                tukey_rows.append({
-                    "group_a": groups[i],
-                    "group_b": groups[j],
-                    "mean_diff": mean_diff,
-                    "ci_low": float(ci.low[i, j]),
-                    "ci_high": float(ci.high[i, j]),
-                    "p_adj": p_adj,
-                    "sig": _sig_stars(p_adj),
-                    "significant": bool(p_adj < alpha),
-                })
-    except Exception:
-        tukey_rows = []
-
-    return json.dumps(_clean_json_val({
-        "dep_var": dep_var,
-        "factor_var": factor_var,
-        "groups": group_summaries,
-        "levene": {"f": float(lev_f), "p": float(lev_p), "equal_var_suggested": bool(lev_p >= alpha)},
-        "anova_table": {
+    anova_table = None
+    effect_size = {"eta_sq": None, "omega_sq": None}
+    levene = None
+    welch_anova = None
+    if include_parametric:
+        grand_mean = float(np.mean(all_vals))
+        ss_between = float(sum(len(a) * ((np.mean(a) - grand_mean) ** 2) for a in arrays))
+        ss_within = float(sum(np.sum((a - np.mean(a)) ** 2) for a in arrays))
+        ss_total = ss_between + ss_within
+        df_within = n_total - k
+        df_total = n_total - 1
+        ms_between = ss_between / df_between
+        ms_within = ss_within / df_within if df_within > 0 else 0.0
+        f_stat, p_val = stats.f_oneway(*arrays)
+        eta_sq = ss_between / ss_total if ss_total > 0 else 0.0
+        omega_sq = ((ss_between - df_between * ms_within) / (ss_total + ms_within)) if (ss_total + ms_within) > 0 else 0.0
+        omega_sq = max(0.0, omega_sq)
+        lev_f, lev_p = stats.levene(*arrays, center="mean")
+        f_w, df1_w, df2_w, p_w = _welch_anova(arrays)
+        levene = {"f": float(lev_f), "p": float(lev_p), "equal_var_suggested": bool(lev_p >= alpha)}
+        welch_anova = {"f": f_w, "df1": df1_w, "df2": df2_w, "p": p_w, "sig": _sig_stars(p_w) if not math.isnan(p_w) else "-"}
+        effect_size = {"eta_sq": eta_sq, "omega_sq": omega_sq}
+        anova_table = {
             "between": {"ss": ss_between, "df": df_between, "ms": ms_between, "f": float(f_stat), "p": float(p_val), "sig": _sig_stars(float(p_val))},
             "within": {"ss": ss_within, "df": df_within, "ms": ms_within},
             "total": {"ss": ss_total, "df": df_total},
-        },
-        "effect_size": {"eta_sq": eta_sq, "omega_sq": omega_sq},
-        "welch_anova": {"f": f_w, "df1": df1_w, "df2": df2_w, "p": p_w, "sig": _sig_stars(p_w) if not math.isnan(p_w) else "-"},
-        "kruskal_wallis": {"h": float(kw_h), "df": df_between, "p": float(kw_p), "sig": _sig_stars(float(kw_p))},
+        }
+
+    kw_h = kw_p = None
+    if include_nonparametric:
+        if np.all(all_vals == all_vals[0]):
+            kw_h, kw_p = 0.0, 1.0
+        else:
+            kw_h, kw_p = stats.kruskal(*arrays)
+
+    # Tukey HSD post-hoc
+    tukey_rows = []
+    if include_parametric:
+        try:
+            res = stats.tukey_hsd(*arrays)
+            ci = res.confidence_interval(confidence_level=1.0 - alpha)
+            for i in range(k):
+                for j in range(i + 1, k):
+                    mean_diff = float(np.mean(arrays[i]) - np.mean(arrays[j]))
+                    p_adj = float(res.pvalue[i, j])
+                    tukey_rows.append({
+                        "group_a": groups[i],
+                        "group_b": groups[j],
+                        "mean_diff": mean_diff,
+                        "ci_low": float(ci.low[i, j]),
+                        "ci_high": float(ci.high[i, j]),
+                        "p_adj": p_adj,
+                        "sig": _sig_stars(p_adj),
+                        "significant": bool(p_adj < alpha),
+                    })
+        except ValueError:
+            tukey_rows = []
+
+    mann_whitney_rows = []
+    if include_nonparametric:
+        for i in range(k):
+            for j in range(i + 1, k):
+                u_stat, p_raw = _mann_whitney_test(arrays[i], arrays[j])
+                mann_whitney_rows.append({
+                    "group_a": groups[i],
+                    "group_b": groups[j],
+                    "u": u_stat,
+                    "p_raw": p_raw,
+                })
+        adjusted_p = _holm_adjust([row["p_raw"] for row in mann_whitney_rows])
+        for row, p_adj in zip(mann_whitney_rows, adjusted_p):
+            row["p_adj"] = p_adj
+            row["sig"] = _sig_stars(p_adj)
+            row["significant"] = bool(p_adj < alpha)
+
+    return json.dumps(_clean_json_val({
+        "analysis_method": analysis_method,
+        "dep_var": dep_var,
+        "factor_var": factor_var,
+        "groups": group_summaries,
+        "levene": levene,
+        "anova_table": anova_table,
+        "effect_size": effect_size,
+        "welch_anova": welch_anova,
+        "kruskal_wallis": {"h": float(kw_h), "df": df_between, "p": float(kw_p), "sig": _sig_stars(float(kw_p))} if kw_h is not None else None,
         "tukey_hsd": tukey_rows,
+        "mann_whitney_posthoc": mann_whitney_rows,
     }))
 
 
@@ -958,6 +1108,203 @@ def run_correlation(payload_json: str) -> str:
     }))
 
 
+def _prepare_survival_data(
+    df: pd.DataFrame,
+    time_var: Optional[str],
+    event_var: Optional[str],
+    event_value: Optional[str],
+    group_var: Optional[str],
+    missing_mode: str,
+) -> Tuple[pd.DataFrame, str, int]:
+    if not time_var or not event_var:
+        raise ValueError("請選擇追蹤時間欄位與事件狀態欄位。")
+    if time_var == event_var:
+        raise ValueError("追蹤時間欄位與事件狀態欄位必須不同。")
+    if group_var and group_var in (time_var, event_var):
+        raise ValueError("分組欄位必須與追蹤時間及事件狀態欄位不同。")
+
+    work_df = df.dropna() if missing_mode == "listwise" else df
+    columns = {
+        "time": _to_numeric_series(work_df, time_var),
+        "status": _to_cat_series(work_df, event_var),
+    }
+    if group_var:
+        columns["group"] = _to_cat_series(work_df, group_var)
+
+    relevant = ["time", "status"] + (["group"] if group_var else [])
+    survival_df = pd.DataFrame(columns, index=work_df.index)
+    if (survival_df["time"].dropna() < 0).any():
+        raise ValueError("追蹤時間不可小於 0。")
+    survival_df = survival_df.dropna(subset=relevant)
+    if survival_df.empty:
+        raise ValueError("沒有足夠的有效追蹤時間與事件狀態資料可進行存活分析。")
+
+    statuses = survival_df["status"].drop_duplicates().tolist()
+    if not statuses or len(statuses) > 2:
+        raise ValueError("事件狀態欄位在有效資料中最多只能有兩種狀態（一種事件、一種設限）。")
+    if event_value is not None:
+        selected_event = str(event_value)
+    elif len(statuses) == 1 and statuses[0].strip().lower() in (
+        "0", "censored", "censor", "alive", "no", "false", "設限", "删失", "存活", "未發生", "未死亡", "未復發"
+    ):
+        selected_event = "__NO_EVENT__"
+    else:
+        selected_event = "1" if "1" in statuses else statuses[0]
+    if selected_event == "__NO_EVENT__":
+        survival_df["event"] = 0
+    elif selected_event not in statuses and not (
+        len(statuses) == 1
+        and statuses[0] in ("0", "1")
+        and selected_event in ("0", "1")
+    ):
+        raise ValueError("所選的事件發生值不在有效事件狀態欄位中。")
+    else:
+        survival_df["event"] = (survival_df["status"] == selected_event).astype(int)
+    survival_df = survival_df.drop(columns=["status"])
+    return survival_df, selected_event, int(len(df) - len(survival_df))
+
+
+def _kaplan_meier_curve(times: np.ndarray, events: np.ndarray) -> Tuple[List[Dict[str, Any]], Optional[float]]:
+    event_times, event_counts = np.unique(times[events == 1], return_counts=True)
+    sorted_times = np.sort(times)
+    survival = 1.0
+    greenwood_sum = 0.0
+    median_survival = None
+    curve = []
+
+    at_risk_counts = len(times) - np.searchsorted(sorted_times, event_times, side="left")
+    for event_time, event_count, at_risk in zip(event_times, event_counts, at_risk_counts):
+        at_risk = int(at_risk)
+        event_count = int(event_count)
+        survival *= 1.0 - event_count / at_risk
+        if at_risk > event_count:
+            greenwood_sum += event_count / (at_risk * (at_risk - event_count))
+        else:
+            greenwood_sum = math.inf
+
+        if survival <= 0:
+            ci_low, ci_high = 0.0, 0.0
+        elif survival >= 1 or not math.isfinite(greenwood_sum):
+            ci_low, ci_high = survival, survival
+        else:
+            log_log_survival = math.log(-math.log(survival))
+            log_log_se = math.sqrt(greenwood_sum) / abs(math.log(survival))
+            ci_low = math.exp(-math.exp(log_log_survival + 1.96 * log_log_se))
+            ci_high = math.exp(-math.exp(log_log_survival - 1.96 * log_log_se))
+
+        curve.append({
+            "time": float(event_time),
+            "at_risk": at_risk,
+            "events": event_count,
+            "survival": float(survival),
+            "ci_low": float(ci_low),
+            "ci_high": float(ci_high),
+        })
+        if median_survival is None and survival <= 0.5:
+            median_survival = float(event_time)
+
+    return curve, median_survival
+
+
+def _logrank_test(survival_df: pd.DataFrame) -> Optional[Dict[str, Any]]:
+    group_names = survival_df["group"].drop_duplicates().tolist()
+    if len(group_names) < 2:
+        return None
+
+    times = survival_df["time"].to_numpy(dtype=float)
+    groups = survival_df["group"].to_numpy()
+    observed = np.zeros(len(group_names), dtype=float)
+    expected = np.zeros(len(group_names), dtype=float)
+    covariance = np.zeros((len(group_names), len(group_names)), dtype=float)
+    event_table = (
+        survival_df[survival_df["event"] == 1]
+        .groupby(["time", "group"], sort=True)
+        .size()
+        .unstack(fill_value=0)
+        .reindex(columns=group_names, fill_value=0)
+    )
+    event_times = event_table.index.to_numpy(dtype=float)
+    event_counts = event_table.to_numpy(dtype=float)
+    sorted_group_times = [np.sort(times[groups == group_name]) for group_name in group_names]
+    at_risk_counts = np.column_stack([
+        len(group_times) - np.searchsorted(group_times, event_times, side="left")
+        for group_times in sorted_group_times
+    ]) if len(event_times) else np.empty((0, len(group_names)))
+
+    for at_risk, events_at_time in zip(at_risk_counts, event_counts):
+        total_at_risk = float(at_risk.sum())
+        total_events = float(events_at_time.sum())
+        if total_at_risk <= 1 or total_events == 0:
+            continue
+
+        proportions = at_risk / total_at_risk
+        observed += events_at_time
+        expected += proportions * total_events
+        factor = total_events * (total_at_risk - total_events) / (total_at_risk - 1)
+        covariance += factor * (np.diag(proportions) - np.outer(proportions, proportions))
+
+    difference = observed - expected
+    reduced_covariance = covariance[:-1, :-1]
+    if not np.any(reduced_covariance):
+        return None
+    statistic = float(difference[:-1] @ np.linalg.pinv(reduced_covariance) @ difference[:-1])
+    statistic = max(0.0, statistic)
+    degrees_freedom = len(group_names) - 1
+    return {
+        "chi2": statistic,
+        "df": degrees_freedom,
+        "p": float(stats.chi2.sf(statistic, degrees_freedom)),
+    }
+
+
+def run_kaplan_meier(payload_json: str) -> str:
+    payload = json.loads(payload_json)
+    df = _get_clean_df()
+    time_var = payload.get("time_var")
+    event_var = payload.get("event_var")
+    event_value = payload.get("event_value")
+    group_var = payload.get("group_var") or None
+    missing_mode = payload.get("missing_mode", "pairwise")
+
+    survival_df, selected_event, excluded_n = _prepare_survival_data(
+        df, time_var, event_var, event_value, group_var, missing_mode
+    )
+    if group_var:
+        group_items = list(survival_df.groupby("group", sort=False))
+    else:
+        group_items = [("全部樣本", survival_df)]
+
+    groups = []
+    curve_limit = 300
+    for group_name, group_data in group_items:
+        times = group_data["time"].to_numpy(dtype=float)
+        events = group_data["event"].to_numpy(dtype=int)
+        curve, median_survival = _kaplan_meier_curve(times, events)
+        groups.append({
+            "name": str(group_name),
+            "n": int(len(group_data)),
+            "events": int(events.sum()),
+            "censored": int(len(events) - events.sum()),
+            "median_survival": median_survival,
+            "curve": curve[:curve_limit],
+            "curve_points": len(curve),
+            "curve_truncated": len(curve) > curve_limit,
+        })
+
+    logrank = _logrank_test(survival_df) if group_var else None
+    return json.dumps(_clean_json_val({
+        "time_var": time_var,
+        "event_var": event_var,
+        "event_value": selected_event,
+        "group_var": group_var,
+        "n": int(len(survival_df)),
+        "excluded_n": excluded_n,
+        "groups": groups,
+        "logrank": logrank,
+        "missing_mode": missing_mode,
+    }))
+
+
 def _get_palette(palette_name: str, n_colors: int, custom_color: Optional[str] = None) -> List[Any]:
     if custom_color:
         return [custom_color] * max(1, n_colors)
@@ -1025,7 +1372,7 @@ def render_seaborn_plot(config_json: str) -> str:
 
     sns.set_theme(style=sns_style)
     resolved_fonts = _resolve_font_family(font_family)
-    plt.rcParams["font.family"] = "sans-serif"
+    plt.rcParams["font.family"] = resolved_fonts
     plt.rcParams["font.sans-serif"] = resolved_fonts
     plt.rcParams["axes.unicode_minus"] = False
     plt.rcParams["svg.fonttype"] = "path"  # Crisp vector glyphs in exported SVG
@@ -1060,6 +1407,57 @@ def render_seaborn_plot(config_json: str) -> str:
         default_title = f"{target} 分布直方圖與密度曲線"
         default_xlabel = target
         default_ylabel = "次數 (Count)"
+
+    elif plot_type == "survival_km":
+        event_var: Optional[str] = cfg.get("event_var") or None
+        event_value = cfg.get("event_value")
+        plot_df, _, _ = _prepare_survival_data(
+            df, x_var, event_var, event_value, hue_var, missing_mode
+        )
+
+        if hue_var:
+            group_items = [
+                (str(group_name), group_data)
+                for group_name, group_data in plot_df.groupby("group", sort=False)
+            ]
+        else:
+            group_items = [("全部樣本", plot_df)]
+        colors = _get_palette(palette_name, len(group_items), single_color)
+
+        for idx, (group_name, group_data) in enumerate(group_items):
+            group_times = group_data["time"].to_numpy(dtype=float)
+            group_events = group_data["event"].to_numpy(dtype=int)
+            curve, _ = _kaplan_meier_curve(group_times, group_events)
+            event_times = np.array([point["time"] for point in curve], dtype=float)
+            survival_values = np.array([point["survival"] for point in curve], dtype=float)
+            step_x = [0.0] + event_times.tolist()
+            step_y = [1.0] + survival_values.tolist()
+
+            max_time = float(np.max(group_times))
+            if max_time > step_x[-1]:
+                step_x.append(max_time)
+                step_y.append(step_y[-1])
+
+            color = colors[idx]
+            label = group_name if hue_var else "_nolegend_"
+            ax.step(step_x, step_y, where="post", color=color, linewidth=2.2, label=label)
+
+            censored_times = group_times[group_events == 0]
+            if len(censored_times):
+                if len(event_times):
+                    prior_event_indices = np.searchsorted(event_times, censored_times, side="right") - 1
+                    censor_y = np.where(prior_event_indices >= 0, survival_values[np.maximum(prior_event_indices, 0)], 1.0)
+                else:
+                    censor_y = np.ones(len(censored_times))
+                ax.scatter(
+                    censored_times, censor_y, marker="|", s=70, linewidths=1.5,
+                    color=color, zorder=3,
+                )
+
+        ax.set_ylim(0, 1.05)
+        default_title = "Kaplan–Meier 存活曲線"
+        default_xlabel = x_var
+        default_ylabel = "存活機率"
 
     elif plot_type in ("box_strip", "violin_box", "bar_ci"):
         if not y_var:

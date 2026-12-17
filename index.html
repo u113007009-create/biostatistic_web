@@ -133,7 +133,7 @@
   </header>
 
   <main class="main-wrap">
-    <!-- 3 Y2K Tamagotchi Tabs -->
+    <!-- Main feature tabs -->
     <nav class="park-nav" aria-label="主功能分區">
       <button class="park-tab active" data-tab="data">
         <svg width="20" height="20" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
@@ -152,7 +152,7 @@
           <rect x="6" y="5" width="1" height="2" fill="#1c2038"/><rect x="9" y="5" width="1" height="2" fill="#1c2038"/>
           <rect x="7" y="8" width="2" height="1" fill="#1c2038"/>
         </svg>
-        2. 統計分析室（五大商用級檢定）
+        2. 統計分析室（含 KM 存活分析）
       </button>
       <button class="park-tab" data-tab="plot">
         <svg width="20" height="20" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
@@ -162,6 +162,9 @@
           <rect x="6" y="9" width="4" height="1" fill="#ff6699"/>
         </svg>
         3. Seaborn 像素繪圖坊（PNG / SVG）
+      </button>
+      <button class="park-tab" data-tab="kitchen">
+        🍳 4. 統計廚房（結果報告）
       </button>
     </nav>
 
@@ -257,6 +260,7 @@
                 <tr>
                   <th>欄位名稱</th>
                   <th>辨識型別（可微調）</th>
+                  <th>KM 角色候選</th>
                   <th>有效 N</th>
                   <th>缺失值數</th>
                   <th>False Data 數（異常範例）</th>
@@ -286,7 +290,7 @@
     <section id="tab-stats" class="tab-panel">
       <div id="noDataAlertStats" class="card card-accent-gold">
         <h2 class="card-title">🥚 請先餵食電子雞資料</h2>
-        <p style="margin:0;">請先至「1. 資料廣場」上傳 CSV / Excel 檔案，或點右上角的 <strong>載入範例臨床資料</strong> 立即體驗五大統計檢定！</p>
+        <p style="margin:0;">請先至「1. 資料廣場」上傳 CSV / Excel 檔案，或點右上角的 <strong>載入範例臨床資料</strong> 立即體驗統計分析。</p>
       </div>
 
       <div id="statsWorkspace" class="hidden">
@@ -296,6 +300,7 @@
           <button class="sub-tab" data-stat="anova">🎯 單因子 ANOVA</button>
           <button class="sub-tab" data-stat="chisq">🧩 卡方檢定</button>
           <button class="sub-tab" data-stat="corr">🔗 相關分析</button>
+          <button class="sub-tab" data-stat="survival">⌛ KM 存活分析</button>
         </div>
 
         <!-- 1. Descriptive -->
@@ -337,6 +342,14 @@
                   <option value="one_sample">單一樣本 t 檢定 (One-Sample)</option>
                 </select>
               </div>
+              <div class="field">
+                <label for="ttestAnalysisMethod">分析方法</label>
+                <select id="ttestAnalysisMethod">
+                  <option value="both" selected>同時比較有母數與無母數</option>
+                  <option value="parametric">只看有母數檢定</option>
+                  <option value="nonparametric">只看無母數檢定</option>
+                </select>
+              </div>
               <div class="field" id="ttestDepWrap">
                 <label for="ttestDepVar">檢定數值變數 (依變數)</label>
                 <select id="ttestDepVar"></select>
@@ -362,6 +375,7 @@
                 <input id="ttestVal" type="number" step="any" value="0" />
               </div>
             </div>
+            <p class="magic-helper">獨立組使用 Student/Welch t 與 Mann–Whitney U；配對資料使用 paired t 與 Wilcoxon 符號等級；單一樣本使用 one-sample t 與 Wilcoxon 符號等級。選「同時比較」可並列結果。</p>
             <div style="margin-top:16px; display:flex; gap:10px; flex-wrap:wrap;">
               <button id="btnRunTtest" class="btn btn-pink">▶ 執行 t 檢定</button>
               <button id="btnPlotTtest" class="btn btn-violet hidden">🎨 送去 Seaborn 繪製組間比較圖</button>
@@ -373,7 +387,7 @@
         <!-- 3. ANOVA -->
         <div id="stat-panel-anova" class="stat-subpanel hidden">
           <div class="card card-accent-gold">
-            <h2 class="card-title">🎯 單因子 ANOVA 與 Tukey HSD 事後比較</h2>
+            <h2 class="card-title">🎯 單因子 ANOVA / Kruskal–Wallis 與事後比較</h2>
             <div class="form-grid">
               <div class="field">
                 <label for="anovaDepVar">依變數 (連續數值)</label>
@@ -383,7 +397,16 @@
                 <label for="anovaFactorVar">因子變數 (分組類別，≧2 組)</label>
                 <select id="anovaFactorVar"></select>
               </div>
+              <div class="field">
+                <label for="anovaAnalysisMethod">分析方法</label>
+                <select id="anovaAnalysisMethod">
+                  <option value="both" selected>同時比較有母數與無母數</option>
+                  <option value="parametric">只看有母數檢定</option>
+                  <option value="nonparametric">只看無母數檢定</option>
+                </select>
+              </div>
             </div>
+            <p class="magic-helper">有母數：單因子 ANOVA、Welch ANOVA、Tukey HSD；無母數：Kruskal–Wallis 與兩兩 Mann–Whitney U（Holm 多重比較校正）。</p>
             <div style="margin-top:16px; display:flex; gap:10px; flex-wrap:wrap;">
               <button id="btnRunAnova" class="btn btn-pink">▶ 執行單因子 ANOVA</button>
               <button id="btnPlotAnova" class="btn btn-violet hidden">🎨 送去 Seaborn 繪製多組比較圖</button>
@@ -439,6 +462,55 @@
           </div>
           <div id="corrResultArea"></div>
         </div>
+
+        <div id="stat-panel-survival" class="stat-subpanel hidden">
+          <div class="card card-accent-violet">
+            <h2 class="card-title">⌛ Kaplan–Meier 存活分析與 Log-rank 檢定</h2>
+            <div class="form-grid">
+              <div class="field">
+                <label for="survivalTimeVar">追蹤時間（數值欄位）</label>
+                <select id="survivalTimeVar"></select>
+              </div>
+              <div class="field">
+                <label for="survivalEventVar">事件狀態欄位（二元）</label>
+                <select id="survivalEventVar"></select>
+              </div>
+              <div class="field">
+                <label for="survivalEventValue">哪個值代表「事件發生」？</label>
+                <select id="survivalEventValue"></select>
+              </div>
+              <div class="field">
+                <label for="survivalGroupVar">分組變數（選填）</label>
+                <select id="survivalGroupVar"></select>
+              </div>
+            </div>
+            <p class="magic-helper">
+              系統會辨識數值追蹤時間與二元狀態欄位候選；狀態欄可用 0/1 或兩種文字類別，請明確選擇代表事件發生的值，其餘值視為設限。缺失的分析欄位會依上方 Pairwise / Listwise 設定排除。
+            </p>
+            <div style="margin-top:16px; display:flex; gap:10px; flex-wrap:wrap;">
+              <button id="btnRunSurvival" class="btn btn-pink">▶ 執行 KM 存活統計</button>
+              <button id="btnPlotSurvival" class="btn btn-violet hidden">🎨 繪製 KM 存活曲線</button>
+            </div>
+          </div>
+          <div id="survivalResultArea"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-kitchen" class="tab-panel">
+      <div class="card card-accent-gold">
+        <div class="kitchen-heading">
+          <div>
+            <h2 class="card-title">🍳 統計廚房｜主廚報告</h2>
+            <p class="kitchen-intro">每完成一項分析，就把結果端成一道「統計菜餚」：保留檢定數字，也用白話說明它代表什麼。</p>
+          </div>
+          <button id="btnClearKitchenReport" class="btn btn-outline btn-sm" type="button">清空菜單</button>
+        </div>
+        <div id="kitchenEmpty" class="kitchen-empty">
+          目前還沒有上菜。先到「統計分析室」執行描述統計、t 檢定、ANOVA、卡方、相關或 KM 存活分析，報告會自動出現在這裡。
+        </div>
+        <div id="kitchenReportList" aria-live="polite"></div>
+        <p class="kitchen-disclaimer">提醒：統計顯著不等於實務或臨床重要，也不代表因果關係；請搭配研究設計與專業判斷解讀。</p>
       </div>
     </section>
 
@@ -451,10 +523,9 @@
 
       <div id="plotWorkspace" class="hidden">
         <div class="plot-layout">
-          <!-- Left: Live Preview & Export -->
-          <div class="card card-accent-violet">
+          <div class="card card-accent-violet plot-preview-card">
             <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px;">
-              <h2 class="card-title" style="margin:0; border-bottom:none; padding-bottom:0;">🖼️ Seaborn 像素顯示器</h2>
+              <h2 class="card-title" style="margin:0; border-bottom:none; padding-bottom:0;">🖼️ 圖表預覽</h2>
               <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 <button id="btnRenderPlot" class="btn btn-violet btn-sm">▶ 重新繪製圖表</button>
                 <button id="btnDownloadPng" class="btn btn-blue btn-sm" disabled>📥 下載 PNG</button>
@@ -462,13 +533,12 @@
               </div>
             </div>
             <div id="plotStage" class="plot-stage">
-              <p style="color:var(--text-muted); font-weight:600;">調整右側參數後點擊「▶ 重新繪製圖表」即可產出高畫質 Seaborn 圖表！</p>
+              <p style="color:var(--text-muted); font-weight:600;">調整下方設定後點擊「▶ 重新繪製圖表」即可產出圖表。</p>
             </div>
             <div id="plotErrorArea"></div>
           </div>
 
-          <!-- Right: Full Seaborn Customizer -->
-          <div class="card card-accent-pink">
+          <div class="card card-accent-pink plot-settings-card">
             <svg class="card-tama-corner" width="30" height="30" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
               <rect x="4" y="2" width="8" height="10" fill="#1c2038"/>
               <rect x="5" y="3" width="6" height="8" fill="#ffe24a"/>
@@ -477,6 +547,7 @@
             </svg>
             <h2 class="card-title">🎛️ Seaborn 全參數調校面板</h2>
 
+            <div class="plot-settings-grid">
             <div class="control-section">
               <h4>📊 圖表類型與資料欄位</h4>
               <div class="field" style="margin-bottom:10px;">
@@ -486,6 +557,7 @@
                   <option value="violin_box">小提琴圖 (Violin + Box)</option>
                   <option value="bar_ci">平均數長條圖 + 誤差線 (Bar + Errorbar)</option>
                   <option value="hist_kde">直方圖 + 密度曲線 (Hist + KDE)</option>
+                  <option value="survival_km">Kaplan–Meier 存活曲線 (KM)</option>
                   <option value="paired_lines">成對前後測連線圖 (Paired Lines)</option>
                   <option value="scatter_reg">散佈圖 + 線性回歸 + 95% CI (Regplot)</option>
                   <option value="corr_heatmap">多變數相關矩陣熱圖 (Corr Heatmap)</option>
@@ -503,6 +575,14 @@
                   <label for="plotYVar">Y 軸變數</label>
                   <select id="plotYVar"></select>
                 </div>
+                <div class="field hidden" id="plotEventWrap">
+                  <label for="plotEventVar">事件狀態變數（二元）</label>
+                  <select id="plotEventVar"></select>
+                </div>
+                <div class="field hidden" id="plotEventValueWrap">
+                  <label for="plotEventValue">事件發生值</label>
+                  <select id="plotEventValue"></select>
+                </div>
                 <div class="field" id="plotHueWrap">
                   <label for="plotHueVar">分層變數 (Hue，選填)</label>
                   <select id="plotHueVar"><option value="">無分層</option></select>
@@ -516,6 +596,9 @@
                   </select>
                 </div>
               </div>
+              <small id="plotEventHint" class="hidden" style="display:block; margin-top:6px; font-size:0.82rem;">
+                可使用 0/1 或兩種文字狀態；選擇代表事件發生的值，另一種狀態視為設限。X 軸選追蹤時間，分組欄位可留空。
+              </small>
               <div id="plotMultiVarsWrap" class="field hidden" style="margin-top:10px;">
                 <label>相關熱圖變數（請選 ≧2 個）</label>
                 <div id="plotMultiChips" class="checkbox-chip-group"></div>
@@ -534,6 +617,12 @@
                   <select id="plotFontFamily">
                     <option value="Noto Sans TC" selected>Noto Sans TC (思源黑體)</option>
                     <option value="Noto Serif TC">Noto Serif TC (思源宋體)</option>
+                    <option value="Arial">Arial（相容字型）</option>
+                    <option value="Helvetica">Helvetica（相容字型）</option>
+                    <option value="Times New Roman">Times New Roman（相容字型）</option>
+                    <option value="Calibri">Calibri（相容字型）</option>
+                    <option value="Verdana">Verdana（相容字型）</option>
+                    <option value="Microsoft JhengHei">微軟正黑體（思源黑體相容）</option>
                     <option value="DejaVu Sans">DejaVu Sans (英文無襯線)</option>
                     <option value="DejaVu Serif">DejaVu Serif (英文襯線)</option>
                     <option value="DejaVu Sans Mono">DejaVu Sans Mono (等寬)</option>
@@ -550,19 +639,19 @@
                 </div>
                 <div class="field">
                   <label for="plotTitleSize">標題字級 (pt)</label>
-                  <input id="plotTitleSize" type="number" min="8" max="32" value="15" />
+                  <input id="plotTitleSize" type="number" min="8" max="32" step="1" value="15" />
                 </div>
                 <div class="field">
                   <label for="plotLabelSize">軸標籤字級 (pt)</label>
-                  <input id="plotLabelSize" type="number" min="7" max="26" value="12" />
+                  <input id="plotLabelSize" type="number" min="7" max="26" step="1" value="12" />
                 </div>
                 <div class="field">
                   <label for="plotTickSize">刻度字級 (pt)</label>
-                  <input id="plotTickSize" type="number" min="6" max="22" value="10" />
+                  <input id="plotTickSize" type="number" min="6" max="22" step="1" value="10" />
                 </div>
                 <div class="field">
                   <label for="plotLegendSize">圖例/標註字級 (pt)</label>
-                  <input id="plotLegendSize" type="number" min="6" max="22" value="10" />
+                  <input id="plotLegendSize" type="number" min="6" max="22" step="1" value="10" />
                 </div>
               </div>
               <div class="field" style="margin-top:8px;">
@@ -586,27 +675,27 @@
               <div class="mini-grid">
                 <div class="field">
                   <label for="plotXMin">X 軸最小值（留空自動）</label>
-                  <input id="plotXMin" type="number" step="any" placeholder="自動" />
+                  <input id="plotXMin" type="number" step="0.1" placeholder="自動" />
                 </div>
                 <div class="field">
                   <label for="plotXMax">X 軸最大值（留空自動）</label>
-                  <input id="plotXMax" type="number" step="any" placeholder="自動" />
+                  <input id="plotXMax" type="number" step="0.1" placeholder="自動" />
                 </div>
                 <div class="field">
                   <label for="plotYMin">Y 軸最小值（留空自動）</label>
-                  <input id="plotYMin" type="number" step="any" placeholder="自動" />
+                  <input id="plotYMin" type="number" step="0.1" placeholder="自動" />
                 </div>
                 <div class="field">
                   <label for="plotYMax">Y 軸最大值（留空自動）</label>
-                  <input id="plotYMax" type="number" step="any" placeholder="自動" />
+                  <input id="plotYMax" type="number" step="0.1" placeholder="自動" />
                 </div>
                 <div class="field">
                   <label for="plotXStep">X 軸刻度間距（Step）</label>
-                  <input id="plotXStep" type="number" step="any" min="0" placeholder="自動" />
+                  <input id="plotXStep" type="number" step="0.1" min="0" placeholder="自動" />
                 </div>
                 <div class="field">
                   <label for="plotYStep">Y 軸刻度間距（Step）</label>
-                  <input id="plotYStep" type="number" step="any" min="0" placeholder="自動" />
+                  <input id="plotYStep" type="number" step="0.1" min="0" placeholder="自動" />
                 </div>
                 <div class="field">
                   <label for="plotXRot">X 軸刻度旋轉角度</label>
@@ -632,7 +721,8 @@
               <div class="mini-grid">
                 <div class="field">
                   <label for="plotPalette">離散配色盤 (Palette)</label>
-                  <select id="plotPalette">
+                  <div class="palette-select-row">
+                    <select id="plotPalette">
                     <option value="disney_magic" selected>Tama Pop（千禧繽紛）</option>
                     <option value="deep">deep（Seaborn 經典）</option>
                     <option value="muted">muted（柔和）</option>
@@ -643,28 +733,51 @@
                     <option value="Set2">Set2（期刊常用）</option>
                     <option value="Paired">Paired（成對對比）</option>
                     <option value="tab10">tab10</option>
+                    <option value="tab20">tab20（20 色）</option>
+                    <option value="Set1">Set1（鮮明分類）</option>
+                    <option value="Set3">Set3（柔和分類）</option>
+                    <option value="Accent">Accent（強調色）</option>
+                    <option value="Dark2">Dark2（深色分類）</option>
+                    <option value="husl">husl（均勻色相）</option>
+                    <option value="hls">hls（明亮色相）</option>
+                    <option value="cubehelix">cubehelix（明暗漸層）</option>
+                    <option value="flare">flare（暖色漸層）</option>
+                    <option value="crest">crest（冷色漸層）</option>
+                    <option value="icefire">icefire（冷暖對比）</option>
+                    <option value="vlag">vlag（藍白紅）</option>
                     <option value="viridis">viridis</option>
                     <option value="rocket">rocket</option>
                     <option value="mako">mako</option>
-                  </select>
+                    </select>
+                    <div id="plotPalettePreview" class="palette-swatches" aria-label="配色盤預覽"></div>
+                  </div>
                 </div>
                 <div class="field">
                   <label for="plotCmap">熱圖色階 (Colormap)</label>
-                  <select id="plotCmap">
+                  <div class="palette-select-row">
+                    <select id="plotCmap">
                     <option value="coolwarm" selected>coolwarm（藍紅對比）</option>
                     <option value="RdBu_r">RdBu_r（紅白藍）</option>
+                    <option value="Spectral">Spectral（彩虹對比）</option>
+                    <option value="plasma">plasma（紫橙漸層）</option>
+                    <option value="inferno">inferno（黑橙黃漸層）</option>
                     <option value="viridis">viridis</option>
                     <option value="YlGnBu">YlGnBu（黃綠藍）</option>
+                    <option value="PuBuGn">PuBuGn（紫藍綠）</option>
+                    <option value="Blues">Blues（藍色漸層）</option>
+                    <option value="Greens">Greens（綠色漸層）</option>
                     <option value="magma">magma</option>
                     <option value="rocket">rocket</option>
-                  </select>
+                    </select>
+                    <div id="plotCmapPreview" class="colormap-preview" aria-label="色階預覽"></div>
+                  </div>
                 </div>
                 <div class="field">
                   <label>單一自訂顏色覆蓋</label>
                   <div style="display:flex; align-items:center; gap:8px;">
                     <input type="checkbox" id="plotUseSingleColor" />
                     <input type="color" id="plotSingleColor" value="#1e6bff" style="height:34px; width:54px; border:none; background:none; cursor:pointer;" />
-                    <span style="font-size:0.8rem; color:var(--text-muted);">套用單色</span>
+                    <span id="plotSingleColorValue" class="color-value">#1E6BFF</span>
                   </div>
                 </div>
                 <div class="field">
@@ -692,6 +805,7 @@
                     <input type="checkbox" id="plotTransparent" /> 透明背景輸出
                   </label>
                 </div>
+              </div>
               </div>
             </div>
           </div>
