@@ -1,0 +1,772 @@
+:root {
+  --ink: #1c2038;
+  --bg-cream: #fffef6;
+  --bg-grid: #cbe0ff;
+  --tama-pink: #ff6699;
+  --tama-yellow: #ffe24a;
+  --tama-cyan: #4cd4ff;
+  --tama-mint: #6ef0c8;
+  --tama-lavender: #c2a6ff;
+  --tama-coral: #ff7b54;
+  --lcd-bg: #cde2a3;
+  --lcd-dark: #203116;
+  --lcd-grid: rgba(32, 49, 22, 0.08);
+  --card-bg: #ffffff;
+  --text-dark: #1c2038;
+  --text-muted: #525878;
+  --border-soft: #1c2038;
+  --shadow-pixel: 4px 4px 0 #1c2038;
+  --shadow-pixel-sm: 3px 3px 0 #1c2038;
+  --shadow-pixel-lg: 6px 6px 0 #1c2038;
+  --radius-lg: 14px;
+  --radius-md: 10px;
+  --radius-pill: 10px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: "Noto Sans TC", "DotGothic16", sans-serif;
+  background-color: var(--bg-cream);
+  background-image:
+    radial-gradient(var(--bg-grid) 1.5px, transparent 1.5px),
+    linear-gradient(90deg, rgba(255, 102, 153, 0.04) 50%, transparent 50%);
+  background-size: 20px 20px, 80px 80px;
+  color: var(--text-dark);
+  min-height: 100vh;
+  line-height: 1.55;
+  position: relative;
+  overflow-x: hidden;
+}
+
+/* Y2K Pixel Floating Tamagotchi Background Companions */
+.tama-bg-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.tama-floater {
+  position: absolute;
+  opacity: 0.9;
+  filter: drop-shadow(3px 3px 0 rgba(28, 32, 56, 0.2));
+  animation: tamaBob 3.2s steps(4, end) infinite;
+}
+
+.tama-floater.f1 { top: 175px; left: 14px; animation-delay: 0s; }
+.tama-floater.f2 { top: 290px; right: 16px; animation-delay: 0.8s; }
+.tama-floater.f3 { bottom: 90px; left: 20px; animation-delay: 1.5s; }
+.tama-floater.f4 { bottom: 140px; right: 22px; animation-delay: 2.1s; }
+
+@media (max-width: 1440px) {
+  .tama-floater {
+    opacity: 0.35;
+  }
+}
+
+@media (max-width: 900px) {
+  .tama-bg-layer {
+    display: none;
+  }
+}
+
+@keyframes tamaBob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-7px); }
+}
+
+.cursor-tama {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 52px;
+  height: 52px;
+  pointer-events: none;
+  will-change: transform;
+  opacity: 0.92;
+  filter: drop-shadow(3px 3px 0 rgba(28, 32, 56, 0.22));
+}
+
+.cursor-tama .tama-legs-b {
+  display: none;
+}
+
+.cursor-tama.step-b .tama-legs-a {
+  display: none;
+}
+
+.cursor-tama.step-b .tama-legs-b {
+  display: inline;
+}
+
+/* Y2K Top Ticker / Header Banner */
+.hero-banner {
+  position: relative;
+  z-index: 2;
+  background-color: var(--tama-cyan);
+  background-image:
+    linear-gradient(45deg, rgba(255, 255, 255, 0.25) 25%, transparent 25%, transparent 75%, rgba(255, 255, 255, 0.25) 75%),
+    linear-gradient(45deg, rgba(255, 255, 255, 0.25) 25%, transparent 25%, transparent 75%, rgba(255, 255, 255, 0.25) 75%);
+  background-size: 24px 24px;
+  background-position: 0 0, 12px 12px;
+  color: var(--ink);
+  padding: 20px 24px 28px;
+  border-bottom: 4px solid var(--ink);
+  box-shadow: 0 6px 0 rgba(28, 32, 56, 0.14);
+}
+
+.hero-inner {
+  max-width: 1320px;
+  margin: 0 auto;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: #ffffff;
+  border: 3px solid var(--ink);
+  border-radius: var(--radius-lg);
+  padding: 16px 20px;
+  box-shadow: var(--shadow-pixel-lg);
+}
+
+.hero-brand-wrap {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.hero-tama-mascot {
+  flex-shrink: 0;
+  animation: tamaBob 2.4s steps(2, end) infinite;
+}
+
+.brand-title {
+  margin: 0;
+  font-family: "DotGothic16", "Noto Sans TC", sans-serif;
+  font-size: clamp(1.35rem, 2.5vw, 1.95rem);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.y2k-tag {
+  font-family: "Silkscreen", monospace;
+  font-size: 0.72rem;
+  background: var(--tama-yellow);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  padding: 2px 7px;
+  border-radius: 6px;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.brand-sub {
+  margin: 5px 0 0;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Tamagotchi Authentic Dot-Matrix LCD Status Pill */
+.engine-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background-color: var(--lcd-bg);
+  background-image:
+    linear-gradient(var(--lcd-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--lcd-grid) 1px, transparent 1px);
+  background-size: 4px 4px;
+  border: 3px solid var(--ink);
+  box-shadow: inset 2px 2px 0 rgba(32, 49, 22, 0.2), 3px 3px 0 var(--ink);
+  font-family: "DotGothic16", "Noto Sans TC", monospace;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--lcd-dark);
+}
+
+.engine-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 0;
+  background: #b05c00;
+  border: 1.5px solid var(--lcd-dark);
+  animation: pixelBlink 0.9s steps(2, end) infinite;
+}
+
+.engine-pill.ready .engine-dot {
+  background: #1d6b2b;
+  animation: none;
+}
+
+.engine-pill.error .engine-dot {
+  background: #c1121f;
+  animation: none;
+}
+
+@keyframes pixelBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+.engine-progress-wrap {
+  max-width: 1320px;
+  margin: 12px auto 0;
+  position: relative;
+  z-index: 1;
+}
+
+.engine-progress-bar {
+  height: 12px;
+  background: var(--lcd-bg);
+  border: 2.5px solid var(--ink);
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.engine-progress-fill {
+  height: 100%;
+  width: 8%;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--lcd-dark) 0px,
+    var(--lcd-dark) 8px,
+    transparent 8px,
+    transparent 11px
+  );
+  transition: width 0.35s steps(12, end);
+}
+
+/* Main Container */
+.main-wrap {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 24px 20px 60px;
+  position: relative;
+  z-index: 1;
+}
+
+/* Y2K Retro Window Tabs */
+.park-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0 0 22px;
+}
+
+.park-tab {
+  flex: 1 1 220px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 12px 18px;
+  border: 3px solid var(--ink);
+  border-radius: var(--radius-md);
+  background: #ffffff;
+  color: var(--ink);
+  font-family: "DotGothic16", "Noto Sans TC", sans-serif;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: var(--shadow-pixel);
+  transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.15s ease;
+}
+
+.park-tab:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 var(--ink);
+}
+
+.park-tab:active {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.park-tab.active[data-tab="data"] {
+  background: var(--tama-mint);
+}
+
+.park-tab.active[data-tab="stats"] {
+  background: var(--tama-yellow);
+}
+
+.park-tab.active[data-tab="plot"] {
+  background: var(--tama-pink);
+  color: #ffffff;
+}
+
+.tab-panel {
+  display: none;
+  animation: fadePixel 0.18s steps(4, end);
+}
+
+.tab-panel.active {
+  display: block;
+}
+
+@keyframes fadePixel {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Retro Y2K Window Cards */
+.card {
+  position: relative;
+  background: var(--card-bg);
+  border-radius: var(--radius-lg);
+  border: 3px solid var(--ink);
+  box-shadow: var(--shadow-pixel-lg);
+  padding: 20px 22px 22px;
+  margin-bottom: 22px;
+}
+
+.card-accent-blue { border-top: 10px solid var(--tama-cyan); }
+.card-accent-pink { border-top: 10px solid var(--tama-pink); }
+.card-accent-gold { border-top: 10px solid var(--tama-yellow); }
+.card-accent-mint { border-top: 10px solid var(--tama-mint); }
+.card-accent-violet { border-top: 10px solid var(--tama-lavender); }
+
+.card-title {
+  margin: 0 0 14px;
+  padding-bottom: 10px;
+  border-bottom: 2px dashed #cbd5f0;
+  font-family: "DotGothic16", "Noto Sans TC", sans-serif;
+  font-size: 1.12rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+}
+
+.card-tama-corner {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  pointer-events: none;
+  opacity: 0.9;
+}
+
+/* Tactile Y2K / Tamagotchi Push Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 16px;
+  border: 2.5px solid var(--ink);
+  border-radius: var(--radius-pill);
+  font-family: "DotGothic16", "Noto Sans TC", sans-serif;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: var(--shadow-pixel-sm);
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+
+.btn:hover:not(:disabled) {
+  transform: translate(-1.5px, -1.5px);
+  box-shadow: 4.5px 4.5px 0 var(--ink);
+}
+
+.btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-gold { background: var(--tama-yellow); color: var(--ink); }
+.btn-blue { background: var(--tama-cyan); color: var(--ink); }
+.btn-pink { background: var(--tama-pink); color: #ffffff; }
+.btn-mint { background: var(--tama-mint); color: var(--ink); }
+.btn-violet { background: var(--tama-lavender); color: var(--ink); }
+.btn-outline { background: #ffffff; color: var(--ink); }
+
+.btn-sm {
+  padding: 6px 12px;
+  font-size: 0.84rem;
+}
+
+.btn-tama-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* Upload Dropzone — Tamagotchi Screen Feel */
+.dropzone {
+  position: relative;
+  border: 3px dashed var(--ink);
+  border-radius: var(--radius-md);
+  background-color: #f4fbff;
+  background-image: radial-gradient(#b5e4ff 1.5px, transparent 1.5px);
+  background-size: 16px 16px;
+  padding: 26px 20px;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.dropzone.dragover {
+  background-color: #ffe8f1;
+  transform: scale(1.005);
+}
+
+.dropzone-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+/* Form Controls */
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field label {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.field input[type="text"],
+.field input[type="number"],
+.field select {
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: 2.5px solid var(--ink);
+  background: #ffffff;
+  font-family: inherit;
+  font-size: 0.91rem;
+  color: var(--ink);
+  box-shadow: 2px 2px 0 #dce4f7;
+}
+
+.field input:focus,
+.field select:focus {
+  outline: none;
+  background: #fffef0;
+  box-shadow: 3px 3px 0 var(--tama-cyan);
+}
+
+.checkbox-chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 8px;
+  border: 2px solid var(--ink);
+  background: #ffffff;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  user-select: none;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.chip-check input {
+  accent-color: var(--tama-pink);
+}
+
+.chip-check.checked {
+  background: var(--tama-mint);
+  color: var(--ink);
+}
+
+/* Pixel Badges */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1.5px solid var(--ink);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.badge-num { background: #c2ecff; color: var(--ink); }
+.badge-cat { background: #ffd1e1; color: var(--ink); }
+.badge-id { background: #e3d6ff; color: var(--ink); }
+.badge-warn { background: var(--tama-yellow); color: var(--ink); }
+.badge-danger { background: #ffb3c1; color: #7a0019; }
+.badge-ok { background: var(--tama-mint); color: var(--ink); }
+
+/* Tables */
+.table-scroll {
+  overflow-x: auto;
+  border-radius: 8px;
+  border: 2.5px solid var(--ink);
+}
+
+table.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+  background: #ffffff;
+}
+
+table.data-table th {
+  background: #e8f5ff;
+  color: var(--ink);
+  font-weight: 800;
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 2.5px solid var(--ink);
+  white-space: nowrap;
+}
+
+table.data-table td {
+  padding: 8px 12px;
+  border-bottom: 1.5px solid #e6ebf7;
+  vertical-align: middle;
+}
+
+table.data-table tbody tr:hover {
+  background: #fffce6;
+}
+
+.cell-missing {
+  background: #fff3b0 !important;
+  color: #7c4d00;
+  font-style: italic;
+}
+
+.cell-false {
+  background: #ffd6de !important;
+  color: #9e0022;
+  font-weight: 700;
+}
+
+.cell-sig {
+  color: #d90429;
+  font-weight: 800;
+}
+
+/* Sub-tabs inside Stats */
+.sub-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.sub-tab {
+  padding: 8px 15px;
+  border-radius: 8px;
+  border: 2.5px solid var(--ink);
+  background: #ffffff;
+  font-family: "DotGothic16", "Noto Sans TC", sans-serif;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--ink);
+  cursor: pointer;
+  box-shadow: var(--shadow-pixel-sm);
+}
+
+.sub-tab:hover {
+  background: #fff7c2;
+}
+
+.sub-tab.active {
+  background: var(--tama-pink);
+  color: #ffffff;
+}
+
+/* Interpretation LCD Helper Box */
+.magic-helper {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  background-color: var(--lcd-bg);
+  background-image:
+    linear-gradient(var(--lcd-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--lcd-grid) 1px, transparent 1px);
+  background-size: 5px 5px;
+  border: 2.5px solid var(--ink);
+  box-shadow: inset 2px 2px 0 rgba(32, 49, 22, 0.16);
+  color: var(--lcd-dark);
+  font-size: 0.91rem;
+  font-weight: 600;
+}
+
+.magic-helper strong {
+  color: #13210b;
+  text-decoration: underline wavy #557a34;
+}
+
+/* Stat Summary KPI Strip — Mini Tamagotchi LCD Screens */
+.kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.kpi-box {
+  padding: 13px 14px;
+  border-radius: 10px;
+  background-color: var(--lcd-bg);
+  background-image:
+    linear-gradient(var(--lcd-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--lcd-grid) 1px, transparent 1px);
+  background-size: 4px 4px;
+  border: 3px solid var(--ink);
+  box-shadow: var(--shadow-pixel-sm);
+  text-align: center;
+}
+
+.kpi-num {
+  font-family: "Silkscreen", "DotGothic16", monospace;
+  font-size: 1.55rem;
+  font-weight: 700;
+  color: var(--lcd-dark);
+}
+
+.kpi-label {
+  font-size: 0.8rem;
+  color: var(--lcd-dark);
+  font-weight: 700;
+}
+
+/* Plot Studio Layout */
+.plot-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.95fr);
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 1024px) {
+  .plot-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.plot-stage {
+  min-height: 440px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 3px solid var(--ink);
+  background:
+    repeating-conic-gradient(#f3f6fc 0% 25%, #ffffff 0% 50%) 50% / 16px 16px;
+  padding: 16px;
+  overflow: auto;
+  box-shadow: inset 3px 3px 0 rgba(28, 32, 56, 0.08);
+}
+
+.plot-stage svg {
+  max-width: 100%;
+  height: auto;
+  border: 2px solid var(--ink);
+  background: #ffffff;
+}
+
+.control-section {
+  padding: 14px;
+  border-radius: 10px;
+  background: #fafcff;
+  border: 2px solid var(--ink);
+  margin-bottom: 12px;
+  box-shadow: 2px 2px 0 #dce4f7;
+}
+
+.control-section h4 {
+  margin: 0 0 10px;
+  font-family: "DotGothic16", "Noto Sans TC", sans-serif;
+  font-size: 0.95rem;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mini-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.alert-box {
+  padding: 12px 16px;
+  border-radius: 8px;
+  margin-top: 12px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  border: 2.5px solid var(--ink);
+  box-shadow: var(--shadow-pixel-sm);
+}
+
+.alert-error {
+  background: #ffd6de;
+  color: #8c001a;
+}
+
+.alert-info {
+  background: #d8f3ff;
+  color: var(--ink);
+}
+
+.hidden {
+  display: none !important;
+}
+
+.footer-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  text-align: center;
+  font-family: "DotGothic16", "Noto Sans TC", sans-serif;
+  font-size: 0.86rem;
+  color: var(--text-muted);
+  margin-top: 28px;
+}

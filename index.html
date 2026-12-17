@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BioStat TamaLab｜電子雞千禧年風格・生統研究統計與 Seaborn 繪圖</title>
+
+  <!-- Google Fonts: Y2K Pixel + Traditional Chinese -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Noto+Sans+TC:wght@400;500;700;800&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./styles.css" />
+
+  <!-- SheetJS for instant CSV / Excel (.xlsx / .xls) parsing -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Pyodide WebAssembly Python runtime -->
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.27.6/full/pyodide.js"></script>
+</head>
+<body>
+  <!-- Background Decorative Pixel Tamagotchis (placed cleanly in outer margins) -->
+  <div class="tama-bg-layer" aria-hidden="true">
+    <!-- Left-top Yellow Bunny Pixel Tama -->
+    <svg class="tama-floater f1" width="54" height="54" viewBox="0 0 16 16" shape-rendering="crispEdges">
+      <rect x="4" y="1" width="2" height="3" fill="#1c2038"/><rect x="10" y="1" width="2" height="3" fill="#1c2038"/>
+      <rect x="5" y="2" width="1" height="2" fill="#ffe24a"/><rect x="10" y="2" width="1" height="2" fill="#ffe24a"/>
+      <rect x="3" y="4" width="10" height="8" fill="#1c2038"/>
+      <rect x="4" y="5" width="8" height="6" fill="#ffe24a"/>
+      <rect x="5" y="7" width="1" height="2" fill="#1c2038"/><rect x="10" y="7" width="1" height="2" fill="#1c2038"/>
+      <rect x="7" y="9" width="2" height="1" fill="#ff6699"/>
+      <rect x="4" y="12" width="3" height="2" fill="#1c2038"/><rect x="9" y="12" width="3" height="2" fill="#1c2038"/>
+    </svg>
+    <!-- Right-top Mint Duck-Bill Pixel Tama -->
+    <svg class="tama-floater f2" width="56" height="56" viewBox="0 0 16 16" shape-rendering="crispEdges">
+      <rect x="4" y="3" width="8" height="9" fill="#1c2038"/>
+      <rect x="3" y="5" width="10" height="6" fill="#1c2038"/>
+      <rect x="4" y="4" width="8" height="7" fill="#6ef0c8"/>
+      <rect x="5" y="6" width="1" height="1" fill="#1c2038"/><rect x="10" y="6" width="1" height="1" fill="#1c2038"/>
+      <rect x="6" y="7" width="4" height="2" fill="#ffe24a"/>
+      <rect x="4" y="12" width="3" height="2" fill="#1c2038"/><rect x="9" y="12" width="3" height="2" fill="#1c2038"/>
+    </svg>
+    <!-- Left-bottom Pink Ribbon Pixel Tama -->
+    <svg class="tama-floater f3" width="52" height="52" viewBox="0 0 16 16" shape-rendering="crispEdges">
+      <rect x="6" y="1" width="4" height="2" fill="#ff6699"/>
+      <rect x="3" y="3" width="10" height="9" fill="#1c2038"/>
+      <rect x="4" y="4" width="8" height="7" fill="#ffd1e1"/>
+      <rect x="5" y="6" width="1" height="2" fill="#1c2038"/><rect x="10" y="6" width="1" height="2" fill="#1c2038"/>
+      <rect x="7" y="8" width="2" height="1" fill="#ff6699"/>
+      <rect x="4" y="12" width="2" height="2" fill="#1c2038"/><rect x="10" y="12" width="2" height="2" fill="#1c2038"/>
+    </svg>
+    <!-- Right-bottom Classic Egg Device -->
+    <svg class="tama-floater f4" width="54" height="60" viewBox="0 0 16 18" shape-rendering="crispEdges">
+      <rect x="5" y="1" width="6" height="1" fill="#1c2038"/>
+      <rect x="3" y="2" width="10" height="13" fill="#1c2038"/>
+      <rect x="4" y="3" width="8" height="11" fill="#4cd4ff"/>
+      <rect x="5" y="5" width="6" height="5" fill="#cde2a3"/>
+      <rect x="6" y="6" width="1" height="2" fill="#203116"/><rect x="9" y="6" width="1" height="2" fill="#203116"/>
+      <rect x="7" y="8" width="2" height="1" fill="#203116"/>
+      <rect x="5" y="12" width="1" height="1" fill="#ffe24a"/><rect x="7" y="12" width="2" height="1" fill="#ff6699"/><rect x="10" y="12" width="1" height="1" fill="#ffe24a"/>
+    </svg>
+    <!-- Cursor-Chasing Background Tamagotchi Companion -->
+    <div id="cursorTama" class="cursor-tama">
+      <svg id="cursorTamaSprite" width="52" height="52" viewBox="0 0 16 16" shape-rendering="crispEdges">
+        <!-- Ears -->
+        <rect x="4" y="1" width="2" height="2" fill="#1c2038"/><rect x="10" y="1" width="2" height="2" fill="#1c2038"/>
+        <rect x="5" y="2" width="1" height="1" fill="#ff6699"/><rect x="10" y="2" width="1" height="1" fill="#ff6699"/>
+        <!-- Body -->
+        <rect x="3" y="3" width="10" height="8" fill="#1c2038"/>
+        <rect x="4" y="4" width="8" height="6" fill="#4cd4ff"/>
+        <!-- Face -->
+        <rect x="6" y="6" width="1" height="2" fill="#1c2038"/><rect x="10" y="6" width="1" height="2" fill="#1c2038"/>
+        <rect x="5" y="8" width="1" height="1" fill="#ff6699"/><rect x="11" y="8" width="1" height="1" fill="#ff6699"/>
+        <rect x="8" y="8" width="1" height="1" fill="#1c2038"/>
+        <!-- Walk Frame A legs -->
+        <g class="tama-legs-a">
+          <rect x="4" y="11" width="3" height="2" fill="#1c2038"/>
+          <rect x="9" y="11" width="3" height="2" fill="#1c2038"/>
+        </g>
+        <!-- Walk Frame B legs -->
+        <g class="tama-legs-b">
+          <rect x="5" y="11" width="2" height="3" fill="#1c2038"/>
+          <rect x="9" y="11" width="2" height="1" fill="#1c2038"/>
+        </g>
+      </svg>
+    </div>
+  </div>
+
+  <header class="hero-banner">
+    <div class="hero-inner">
+      <div class="hero-brand-wrap">
+        <!-- Tamagotchi Egg Mascot in Header -->
+        <svg class="hero-tama-mascot" width="54" height="60" viewBox="0 0 16 18" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="7" y="0" width="2" height="2" fill="#ffe24a"/>
+          <rect x="5" y="2" width="6" height="1" fill="#1c2038"/>
+          <rect x="3" y="3" width="10" height="13" fill="#1c2038"/>
+          <rect x="4" y="4" width="8" height="11" fill="#ff6699"/>
+          <rect x="5" y="6" width="6" height="5" fill="#cde2a3"/>
+          <rect x="6" y="7" width="1" height="2" fill="#203116"/><rect x="9" y="7" width="1" height="2" fill="#203116"/>
+          <rect x="7" y="9" width="2" height="1" fill="#203116"/>
+          <rect x="5" y="13" width="1" height="1" fill="#ffe24a"/><rect x="7" y="13" width="2" height="1" fill="#4cd4ff"/><rect x="10" y="13" width="1" height="1" fill="#ffe24a"/>
+        </svg>
+        <div>
+          <h1 class="brand-title">
+            BioStat TamaLab｜生統實驗室
+            <span class="y2k-tag">Y2K Ver.</span>
+          </h1>
+          <p class="brand-sub">瀏覽器原生 Python（SciPy + Pandas + Seaborn）｜商用級統計檢定・智慧髒資料清理・全客製化向量繪圖</p>
+        </div>
+      </div>
+      <div class="hero-actions">
+        <div id="enginePill" class="engine-pill">
+          <span class="engine-dot"></span>
+          <span id="engineStatusText">正在喚醒 Python 電子雞引擎...</span>
+        </div>
+        <button id="btnLoadDemo" class="btn btn-gold" disabled>
+          <span class="btn-tama-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" shape-rendering="crispEdges">
+              <rect x="4" y="2" width="8" height="10" fill="#1c2038"/>
+              <rect x="5" y="3" width="6" height="8" fill="#6ef0c8"/>
+              <rect x="6" y="5" width="1" height="2" fill="#1c2038"/><rect x="9" y="5" width="1" height="2" fill="#1c2038"/>
+              <rect x="7" y="8" width="2" height="1" fill="#ff6699"/>
+            </svg>
+          </span>
+          載入範例臨床資料
+        </button>
+      </div>
+    </div>
+    <div id="engineProgressWrap" class="engine-progress-wrap">
+      <div class="engine-progress-bar">
+        <div id="engineProgressFill" class="engine-progress-fill"></div>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-wrap">
+    <!-- 3 Y2K Tamagotchi Tabs -->
+    <nav class="park-nav" aria-label="主功能分區">
+      <button class="park-tab active" data-tab="data">
+        <svg width="20" height="20" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="4" y="1" width="2" height="2" fill="#1c2038"/><rect x="10" y="1" width="2" height="2" fill="#1c2038"/>
+          <rect x="3" y="3" width="10" height="9" fill="#1c2038"/>
+          <rect x="4" y="4" width="8" height="7" fill="#ffe24a"/>
+          <rect x="5" y="6" width="1" height="2" fill="#1c2038"/><rect x="10" y="6" width="1" height="2" fill="#1c2038"/>
+          <rect x="7" y="9" width="2" height="1" fill="#ff6699"/>
+        </svg>
+        1. 資料廣場（上傳與清理）
+      </button>
+      <button class="park-tab" data-tab="stats">
+        <svg width="20" height="20" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="4" y="2" width="8" height="10" fill="#1c2038"/>
+          <rect x="5" y="3" width="6" height="8" fill="#4cd4ff"/>
+          <rect x="6" y="5" width="1" height="2" fill="#1c2038"/><rect x="9" y="5" width="1" height="2" fill="#1c2038"/>
+          <rect x="7" y="8" width="2" height="1" fill="#1c2038"/>
+        </svg>
+        2. 統計分析室（五大商用級檢定）
+      </button>
+      <button class="park-tab" data-tab="plot">
+        <svg width="20" height="20" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="3" y="3" width="10" height="9" fill="#1c2038"/>
+          <rect x="4" y="4" width="8" height="7" fill="#6ef0c8"/>
+          <rect x="5" y="6" width="1" height="2" fill="#1c2038"/><rect x="10" y="6" width="1" height="2" fill="#1c2038"/>
+          <rect x="6" y="9" width="4" height="1" fill="#ff6699"/>
+        </svg>
+        3. Seaborn 像素繪圖坊（PNG / SVG）
+      </button>
+    </nav>
+
+    <!-- ==================== TAB 1: DATA PLAZA ==================== -->
+    <section id="tab-data" class="tab-panel active">
+      <div class="card card-accent-blue">
+        <svg class="card-tama-corner" width="32" height="32" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="4" y="3" width="8" height="9" fill="#1c2038"/>
+          <rect x="5" y="4" width="6" height="7" fill="#4cd4ff"/>
+          <rect x="6" y="6" width="1" height="1" fill="#1c2038"/><rect x="9" y="6" width="1" height="1" fill="#1c2038"/>
+          <rect x="7" y="8" width="2" height="1" fill="#ffe24a"/>
+        </svg>
+        <h2 class="card-title">📂 上傳原始研究資料（CSV / Excel）</h2>
+        <div id="dropzone" class="dropzone">
+          <div class="dropzone-icon">
+            <svg width="42" height="46" viewBox="0 0 16 18" shape-rendering="crispEdges" aria-hidden="true">
+              <rect x="5" y="1" width="6" height="1" fill="#1c2038"/>
+              <rect x="3" y="2" width="10" height="13" fill="#1c2038"/>
+              <rect x="4" y="3" width="8" height="11" fill="#ffe24a"/>
+              <rect x="5" y="5" width="6" height="5" fill="#cde2a3"/>
+              <rect x="6" y="6" width="1" height="2" fill="#203116"/><rect x="9" y="6" width="1" height="2" fill="#203116"/>
+              <rect x="7" y="8" width="2" height="1" fill="#203116"/>
+            </svg>
+            <svg width="40" height="40" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+              <rect x="4" y="1" width="2" height="2" fill="#1c2038"/><rect x="10" y="1" width="2" height="2" fill="#1c2038"/>
+              <rect x="3" y="3" width="10" height="9" fill="#1c2038"/>
+              <rect x="4" y="4" width="8" height="7" fill="#ff6699"/>
+              <rect x="5" y="6" width="1" height="2" fill="#1c2038"/><rect x="10" y="6" width="1" height="2" fill="#1c2038"/>
+              <rect x="7" y="9" width="2" height="1" fill="#ffe24a"/>
+            </svg>
+          </div>
+          <p style="margin:0 0 8px; font-weight:800; font-size:1.05rem;">將您的 <code>.csv</code>、<code>.xlsx</code> 或 <code>.xls</code> 檔案拖曳到此處，或點擊選擇檔案</p>
+          <p style="margin:0 0 14px; color:var(--text-muted); font-size:0.88rem;">支援台灣 Excel 常見 Big5 / UTF-8 編碼、多工作表選擇，所有運算皆在您的瀏覽器本地完成，資料不外流！</p>
+          <input id="fileInput" type="file" accept=".csv,.xlsx,.xls" class="hidden" />
+          <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+            <button id="btnPickFile" type="button" class="btn btn-blue">📁 選擇檔案上傳</button>
+            <button id="btnLoadDemo2" type="button" class="btn btn-gold" disabled>🥚 使用內建臨床研究範例資料（含缺失值與 False Data）</button>
+          </div>
+        </div>
+
+        <div id="sheetSelectorRow" class="form-grid hidden" style="margin-top:16px;">
+          <div class="field">
+            <label for="sheetSelect">📑 偵測到多個 Excel 工作表，請選擇要載入的分頁：</label>
+            <select id="sheetSelect"></select>
+          </div>
+        </div>
+      </div>
+
+      <div id="cleaningConfigCard" class="card card-accent-gold hidden">
+        <h2 class="card-title">🧹 缺失值與錯誤資料（False Data）清理設定</h2>
+        <div class="form-grid">
+          <div class="field">
+            <label for="missingModeSelect">缺失值排除方式（分析預設）</label>
+            <select id="missingModeSelect">
+              <option value="pairwise" selected>成對刪除 Pairwise（預設，同 SPSS 最大化樣本數）</option>
+              <option value="listwise">整列刪除 Listwise（任一選定欄缺失即排除該受試者）</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="outlierSelect">離群值處理（數值欄位）</label>
+            <select id="outlierSelect">
+              <option value="none" selected>保留全部有效數值（不自動剔除）</option>
+              <option value="iqr">自動標記並排除 IQR 1.5× 離群值</option>
+              <option value="zscore">自動標記並排除 |Z-score| &gt; 3 極端值</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="imputeSelect">缺失值填補策略</label>
+            <select id="imputeSelect">
+              <option value="none" selected>不填補（維持缺失，依分析規則排除）</option>
+              <option value="mean">數值欄以「平均數」填補</option>
+              <option value="median">數值欄以「中位數」填補</option>
+              <option value="mode">以「眾數」填補</option>
+            </select>
+          </div>
+          <div class="field" style="justify-content:flex-end;">
+            <button id="btnReapplyClean" type="button" class="btn btn-mint">🔄 套用清理規則並重整資料</button>
+          </div>
+        </div>
+        <p style="margin:12px 0 0; font-size:0.84rem; color:var(--text-muted);">
+          💡 系統會自動識別標準缺失字元（<code>NA</code>、<code>N/A</code>、<code>null</code>、<code>-</code>、<code>?</code>、空白、<code>遺漏</code>）以及混入數值欄位的非數值錯誤字元（如 <code>false</code>、<code>error</code>、文字亂碼），並於下方標示。
+        </p>
+      </div>
+
+      <div id="dataSummarySection" class="hidden">
+        <div class="kpi-strip" id="dataKpiStrip"></div>
+
+        <div class="card card-accent-mint">
+          <h2 class="card-title">🔍 自動欄位辨識與資料體檢報告（可手動切換型別或設定合理範圍）</h2>
+          <div class="table-scroll">
+            <table class="data-table" id="colMetaTable">
+              <thead>
+                <tr>
+                  <th>欄位名稱</th>
+                  <th>辨識型別（可微調）</th>
+                  <th>有效 N</th>
+                  <th>缺失值數</th>
+                  <th>False Data 數（異常範例）</th>
+                  <th>超出範圍 / 離群</th>
+                  <th>摘要資訊</th>
+                  <th>合理範圍過濾（選填 Min ~ Max）</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card card-accent-pink">
+          <h2 class="card-title">📋 清理後資料預覽（前 100 筆｜🟡 缺失值・🔴 False Data / 異常值）</h2>
+          <div class="table-scroll" style="max-height:420px;">
+            <table class="data-table" id="dataPreviewTable">
+              <thead></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: STATS LAB ==================== -->
+    <section id="tab-stats" class="tab-panel">
+      <div id="noDataAlertStats" class="card card-accent-gold">
+        <h2 class="card-title">🥚 請先餵食電子雞資料</h2>
+        <p style="margin:0;">請先至「1. 資料廣場」上傳 CSV / Excel 檔案，或點右上角的 <strong>載入範例臨床資料</strong> 立即體驗五大統計檢定！</p>
+      </div>
+
+      <div id="statsWorkspace" class="hidden">
+        <div class="sub-nav">
+          <button class="sub-tab active" data-stat="desc">📊 描述統計</button>
+          <button class="sub-tab" data-stat="ttest">⚖️ t 檢定</button>
+          <button class="sub-tab" data-stat="anova">🎯 單因子 ANOVA</button>
+          <button class="sub-tab" data-stat="chisq">🧩 卡方檢定</button>
+          <button class="sub-tab" data-stat="corr">🔗 相關分析</button>
+        </div>
+
+        <!-- 1. Descriptive -->
+        <div id="stat-panel-desc" class="stat-subpanel">
+          <div class="card card-accent-blue">
+            <h2 class="card-title">📊 描述統計設定（對齊 SPSS Explore / Descriptives）</h2>
+            <div class="form-grid">
+              <div class="field" style="grid-column: span 2;">
+                <label>選擇連續數值變數（可複選）</label>
+                <div id="descNumChips" class="checkbox-chip-group"></div>
+              </div>
+              <div class="field">
+                <label for="descGroupVar">分組變數（選填，類別變數）</label>
+                <select id="descGroupVar"><option value="">不分組（全體樣本）</option></select>
+              </div>
+              <div class="field">
+                <label>類別變數次數分配（選填，可複選）</label>
+                <div id="descCatChips" class="checkbox-chip-group"></div>
+              </div>
+            </div>
+            <div style="margin-top:16px; display:flex; gap:10px; flex-wrap:wrap;">
+              <button id="btnRunDesc" class="btn btn-pink">▶ 執行描述統計</button>
+              <button id="btnPlotDesc" class="btn btn-violet hidden">🎨 送去 Seaborn 繪製分布圖</button>
+            </div>
+          </div>
+          <div id="descResultArea"></div>
+        </div>
+
+        <!-- 2. t-test -->
+        <div id="stat-panel-ttest" class="stat-subpanel hidden">
+          <div class="card card-accent-pink">
+            <h2 class="card-title">⚖️ t 檢定設定（獨立樣本 / 成對樣本 / 單一樣本）</h2>
+            <div class="form-grid">
+              <div class="field">
+                <label for="ttestMode">檢定類型</label>
+                <select id="ttestMode">
+                  <option value="independent">獨立樣本 t 檢定 (Independent Samples)</option>
+                  <option value="paired">成對樣本 t 檢定 (Paired Samples)</option>
+                  <option value="one_sample">單一樣本 t 檢定 (One-Sample)</option>
+                </select>
+              </div>
+              <div class="field" id="ttestDepWrap">
+                <label for="ttestDepVar">檢定數值變數 (依變數)</label>
+                <select id="ttestDepVar"></select>
+              </div>
+              <div class="field" id="ttestGroupWrap">
+                <label for="ttestGroupVar">分組類別變數</label>
+                <select id="ttestGroupVar"></select>
+              </div>
+              <div class="field" id="ttestGroupAWrap">
+                <label for="ttestGroupA">組別 1</label>
+                <select id="ttestGroupA"></select>
+              </div>
+              <div class="field" id="ttestGroupBWrap">
+                <label for="ttestGroupB">組別 2</label>
+                <select id="ttestGroupB"></select>
+              </div>
+              <div class="field hidden" id="ttestVar2Wrap">
+                <label for="ttestVar2">配對變數 2（例如後測）</label>
+                <select id="ttestVar2"></select>
+              </div>
+              <div class="field hidden" id="ttestValWrap">
+                <label for="ttestVal">檢定基準值 (μ₀)</label>
+                <input id="ttestVal" type="number" step="any" value="0" />
+              </div>
+            </div>
+            <div style="margin-top:16px; display:flex; gap:10px; flex-wrap:wrap;">
+              <button id="btnRunTtest" class="btn btn-pink">▶ 執行 t 檢定</button>
+              <button id="btnPlotTtest" class="btn btn-violet hidden">🎨 送去 Seaborn 繪製組間比較圖</button>
+            </div>
+          </div>
+          <div id="ttestResultArea"></div>
+        </div>
+
+        <!-- 3. ANOVA -->
+        <div id="stat-panel-anova" class="stat-subpanel hidden">
+          <div class="card card-accent-gold">
+            <h2 class="card-title">🎯 單因子 ANOVA 與 Tukey HSD 事後比較</h2>
+            <div class="form-grid">
+              <div class="field">
+                <label for="anovaDepVar">依變數 (連續數值)</label>
+                <select id="anovaDepVar"></select>
+              </div>
+              <div class="field">
+                <label for="anovaFactorVar">因子變數 (分組類別，≧2 組)</label>
+                <select id="anovaFactorVar"></select>
+              </div>
+            </div>
+            <div style="margin-top:16px; display:flex; gap:10px; flex-wrap:wrap;">
+              <button id="btnRunAnova" class="btn btn-pink">▶ 執行單因子 ANOVA</button>
+              <button id="btnPlotAnova" class="btn btn-violet hidden">🎨 送去 Seaborn 繪製多組比較圖</button>
+            </div>
+          </div>
+          <div id="anovaResultArea"></div>
+        </div>
+
+        <!-- 4. Chi-square -->
+        <div id="stat-panel-chisq" class="stat-subpanel hidden">
+          <div class="card card-accent-mint">
+            <h2 class="card-title">🧩 卡方檢定與 Fisher 精確檢定</h2>
+            <div class="form-grid">
+              <div class="field">
+                <label for="chisqRowVar">列變數 (Row 類別變數)</label>
+                <select id="chisqRowVar"></select>
+              </div>
+              <div class="field">
+                <label for="chisqColVar">欄變數 (Column 類別變數)</label>
+                <select id="chisqColVar"></select>
+              </div>
+            </div>
+            <div style="margin-top:16px; display:flex; gap:10px; flex-wrap:wrap;">
+              <button id="btnRunChisq" class="btn btn-pink">▶ 執行卡方檢定</button>
+              <button id="btnPlotChisq" class="btn btn-violet hidden">🎨 送去 Seaborn 繪製列聯圖</button>
+            </div>
+          </div>
+          <div id="chisqResultArea"></div>
+        </div>
+
+        <!-- 5. Correlation -->
+        <div id="stat-panel-corr" class="stat-subpanel hidden">
+          <div class="card card-accent-violet">
+            <h2 class="card-title">🔗 相關分析（Pearson 積差 &amp; Spearman 等級）</h2>
+            <div class="form-grid">
+              <div class="field" style="grid-column: span 2;">
+                <label>選擇數值變數（請至少選 2 個）</label>
+                <div id="corrNumChips" class="checkbox-chip-group"></div>
+              </div>
+              <div class="field">
+                <label for="corrMethod">相關係數方法</label>
+                <select id="corrMethod">
+                  <option value="both" selected>同時計算 Pearson &amp; Spearman</option>
+                  <option value="pearson">Pearson 積差相關（常態連續資料）</option>
+                  <option value="spearman">Spearman 等級相關（非常態/有序資料）</option>
+                </select>
+              </div>
+            </div>
+            <div style="margin-top:16px; display:flex; gap:10px; flex-wrap:wrap;">
+              <button id="btnRunCorr" class="btn btn-pink">▶ 執行相關分析</button>
+              <button id="btnPlotCorr" class="btn btn-violet hidden">🎨 送去 Seaborn 繪製散佈回歸 / 熱圖</button>
+            </div>
+          </div>
+          <div id="corrResultArea"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: SEABORN PLOT STUDIO ==================== -->
+    <section id="tab-plot" class="tab-panel">
+      <div id="noDataAlertPlot" class="card card-accent-gold">
+        <h2 class="card-title">🎨 請先餵食電子雞資料</h2>
+        <p style="margin:0;">請先至「1. 資料廣場」上傳 CSV / Excel 檔案，或點右上角的 <strong>載入範例臨床資料</strong>，即可開始自訂 Seaborn 圖表並下載 PNG / SVG！</p>
+      </div>
+
+      <div id="plotWorkspace" class="hidden">
+        <div class="plot-layout">
+          <!-- Left: Live Preview & Export -->
+          <div class="card card-accent-violet">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px;">
+              <h2 class="card-title" style="margin:0; border-bottom:none; padding-bottom:0;">🖼️ Seaborn 像素顯示器</h2>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button id="btnRenderPlot" class="btn btn-violet btn-sm">▶ 重新繪製圖表</button>
+                <button id="btnDownloadPng" class="btn btn-blue btn-sm" disabled>📥 下載 PNG</button>
+                <button id="btnDownloadSvg" class="btn btn-pink btn-sm" disabled>📐 下載 SVG</button>
+              </div>
+            </div>
+            <div id="plotStage" class="plot-stage">
+              <p style="color:var(--text-muted); font-weight:600;">調整右側參數後點擊「▶ 重新繪製圖表」即可產出高畫質 Seaborn 圖表！</p>
+            </div>
+            <div id="plotErrorArea"></div>
+          </div>
+
+          <!-- Right: Full Seaborn Customizer -->
+          <div class="card card-accent-pink">
+            <svg class="card-tama-corner" width="30" height="30" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+              <rect x="4" y="2" width="8" height="10" fill="#1c2038"/>
+              <rect x="5" y="3" width="6" height="8" fill="#ffe24a"/>
+              <rect x="6" y="5" width="1" height="2" fill="#1c2038"/><rect x="9" y="5" width="1" height="2" fill="#1c2038"/>
+              <rect x="7" y="8" width="2" height="1" fill="#ff6699"/>
+            </svg>
+            <h2 class="card-title">🎛️ Seaborn 全參數調校面板</h2>
+
+            <div class="control-section">
+              <h4>📊 圖表類型與資料欄位</h4>
+              <div class="field" style="margin-bottom:10px;">
+                <label for="plotType">圖表類型</label>
+                <select id="plotType">
+                  <option value="box_strip">箱型圖 + 散點 (Boxplot + Strip)</option>
+                  <option value="violin_box">小提琴圖 (Violin + Box)</option>
+                  <option value="bar_ci">平均數長條圖 + 誤差線 (Bar + Errorbar)</option>
+                  <option value="hist_kde">直方圖 + 密度曲線 (Hist + KDE)</option>
+                  <option value="paired_lines">成對前後測連線圖 (Paired Lines)</option>
+                  <option value="scatter_reg">散佈圖 + 線性回歸 + 95% CI (Regplot)</option>
+                  <option value="corr_heatmap">多變數相關矩陣熱圖 (Corr Heatmap)</option>
+                  <option value="cat_grouped">類別分組長條圖 (Grouped Bar)</option>
+                  <option value="cat_stacked">類別堆疊百分比圖 (100% Stacked)</option>
+                  <option value="crosstab_heatmap">列聯表熱圖 (Crosstab Heatmap)</option>
+                </select>
+              </div>
+              <div class="mini-grid">
+                <div class="field" id="plotXWrap">
+                  <label for="plotXVar">X 軸變數</label>
+                  <select id="plotXVar"></select>
+                </div>
+                <div class="field" id="plotYWrap">
+                  <label for="plotYVar">Y 軸變數</label>
+                  <select id="plotYVar"></select>
+                </div>
+                <div class="field" id="plotHueWrap">
+                  <label for="plotHueVar">分層變數 (Hue，選填)</label>
+                  <select id="plotHueVar"><option value="">無分層</option></select>
+                </div>
+                <div class="field" id="plotErrWrap">
+                  <label for="plotErrMode">長條圖誤差線</label>
+                  <select id="plotErrMode">
+                    <option value="sd">SD (標準差)</option>
+                    <option value="se">SE (標準誤)</option>
+                    <option value="ci">95% CI (信賴區間)</option>
+                  </select>
+                </div>
+              </div>
+              <div id="plotMultiVarsWrap" class="field hidden" style="margin-top:10px;">
+                <label>相關熱圖變數（請選 ≧2 個）</label>
+                <div id="plotMultiChips" class="checkbox-chip-group"></div>
+              </div>
+              <div style="display:flex; gap:14px; flex-wrap:wrap; margin-top:10px; font-size:0.86rem; font-weight:600;">
+                <label><input type="checkbox" id="plotShowPoints" checked /> 疊加原始散點</label>
+                <label><input type="checkbox" id="plotShowSig" checked /> 自動標註顯著性 (* / p)</label>
+              </div>
+            </div>
+
+            <div class="control-section">
+              <h4>🔤 字型、字級與標籤文字</h4>
+              <div class="mini-grid">
+                <div class="field">
+                  <label for="plotFontFamily">圖表字型 (Font)</label>
+                  <select id="plotFontFamily">
+                    <option value="Noto Sans TC" selected>Noto Sans TC (思源黑體)</option>
+                    <option value="Noto Serif TC">Noto Serif TC (思源宋體)</option>
+                    <option value="DejaVu Sans">DejaVu Sans (英文無襯線)</option>
+                    <option value="DejaVu Serif">DejaVu Serif (英文襯線)</option>
+                    <option value="DejaVu Sans Mono">DejaVu Sans Mono (等寬)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="plotSnsStyle">Seaborn 主題風格</label>
+                  <select id="plotSnsStyle">
+                    <option value="whitegrid" selected>whitegrid（白底格線）</option>
+                    <option value="ticks">ticks（極簡期刊風）</option>
+                    <option value="white">white（純白無格線）</option>
+                    <option value="darkgrid">darkgrid（經典灰底格線）</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="plotTitleSize">標題字級 (pt)</label>
+                  <input id="plotTitleSize" type="number" min="8" max="32" value="15" />
+                </div>
+                <div class="field">
+                  <label for="plotLabelSize">軸標籤字級 (pt)</label>
+                  <input id="plotLabelSize" type="number" min="7" max="26" value="12" />
+                </div>
+                <div class="field">
+                  <label for="plotTickSize">刻度字級 (pt)</label>
+                  <input id="plotTickSize" type="number" min="6" max="22" value="10" />
+                </div>
+                <div class="field">
+                  <label for="plotLegendSize">圖例/標註字級 (pt)</label>
+                  <input id="plotLegendSize" type="number" min="6" max="22" value="10" />
+                </div>
+              </div>
+              <div class="field" style="margin-top:8px;">
+                <label for="plotTitleText">自訂圖表標題（留空自動產生）</label>
+                <input id="plotTitleText" type="text" placeholder="例如：各治療組治療前收縮壓比較" />
+              </div>
+              <div class="mini-grid" style="margin-top:8px;">
+                <div class="field">
+                  <label for="plotXLabel">X 軸文字（留空自動）</label>
+                  <input id="plotXLabel" type="text" placeholder="自動" />
+                </div>
+                <div class="field">
+                  <label for="plotYLabel">Y 軸文字（留空自動）</label>
+                  <input id="plotYLabel" type="text" placeholder="自動" />
+                </div>
+              </div>
+            </div>
+
+            <div class="control-section">
+              <h4>📏 坐標軸範圍與刻度</h4>
+              <div class="mini-grid">
+                <div class="field">
+                  <label for="plotXMin">X 軸最小值（留空自動）</label>
+                  <input id="plotXMin" type="number" step="any" placeholder="自動" />
+                </div>
+                <div class="field">
+                  <label for="plotXMax">X 軸最大值（留空自動）</label>
+                  <input id="plotXMax" type="number" step="any" placeholder="自動" />
+                </div>
+                <div class="field">
+                  <label for="plotYMin">Y 軸最小值（留空自動）</label>
+                  <input id="plotYMin" type="number" step="any" placeholder="自動" />
+                </div>
+                <div class="field">
+                  <label for="plotYMax">Y 軸最大值（留空自動）</label>
+                  <input id="plotYMax" type="number" step="any" placeholder="自動" />
+                </div>
+                <div class="field">
+                  <label for="plotXStep">X 軸刻度間距（Step）</label>
+                  <input id="plotXStep" type="number" step="any" min="0" placeholder="自動" />
+                </div>
+                <div class="field">
+                  <label for="plotYStep">Y 軸刻度間距（Step）</label>
+                  <input id="plotYStep" type="number" step="any" min="0" placeholder="自動" />
+                </div>
+                <div class="field">
+                  <label for="plotXRot">X 軸刻度旋轉角度</label>
+                  <select id="plotXRot">
+                    <option value="0" selected>0°（水平）</option>
+                    <option value="15">15°</option>
+                    <option value="30">30°</option>
+                    <option value="45">45°</option>
+                    <option value="90">90°（垂直）</option>
+                  </select>
+                </div>
+                <div class="field" style="justify-content:flex-end;">
+                  <div style="display:flex; gap:12px; font-size:0.86rem; font-weight:600; padding-bottom:8px;">
+                    <label><input type="checkbox" id="plotShowGrid" checked /> 顯示格線</label>
+                    <label><input type="checkbox" id="plotShowLegend" checked /> 顯示圖例</label>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="control-section">
+              <h4>🎨 配色方案與輸出畫質</h4>
+              <div class="mini-grid">
+                <div class="field">
+                  <label for="plotPalette">離散配色盤 (Palette)</label>
+                  <select id="plotPalette">
+                    <option value="disney_magic" selected>Tama Pop（千禧繽紛）</option>
+                    <option value="deep">deep（Seaborn 經典）</option>
+                    <option value="muted">muted（柔和）</option>
+                    <option value="pastel">pastel（粉彩）</option>
+                    <option value="bright">bright（鮮明）</option>
+                    <option value="dark">dark（深沉）</option>
+                    <option value="colorblind">colorblind（色盲友善）</option>
+                    <option value="Set2">Set2（期刊常用）</option>
+                    <option value="Paired">Paired（成對對比）</option>
+                    <option value="tab10">tab10</option>
+                    <option value="viridis">viridis</option>
+                    <option value="rocket">rocket</option>
+                    <option value="mako">mako</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="plotCmap">熱圖色階 (Colormap)</label>
+                  <select id="plotCmap">
+                    <option value="coolwarm" selected>coolwarm（藍紅對比）</option>
+                    <option value="RdBu_r">RdBu_r（紅白藍）</option>
+                    <option value="viridis">viridis</option>
+                    <option value="YlGnBu">YlGnBu（黃綠藍）</option>
+                    <option value="magma">magma</option>
+                    <option value="rocket">rocket</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label>單一自訂顏色覆蓋</label>
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    <input type="checkbox" id="plotUseSingleColor" />
+                    <input type="color" id="plotSingleColor" value="#1e6bff" style="height:34px; width:54px; border:none; background:none; cursor:pointer;" />
+                    <span style="font-size:0.8rem; color:var(--text-muted);">套用單色</span>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="plotAlpha">透明度 (Alpha: <span id="alphaValLbl">0.85</span>)</label>
+                  <input id="plotAlpha" type="range" min="0.2" max="1" step="0.05" value="0.85" />
+                </div>
+                <div class="field">
+                  <label for="plotWidth">圖寬 (inches)</label>
+                  <input id="plotWidth" type="number" min="3" max="16" step="0.5" value="7.5" />
+                </div>
+                <div class="field">
+                  <label for="plotHeight">圖高 (inches)</label>
+                  <input id="plotHeight" type="number" min="3" max="14" step="0.5" value="5.2" />
+                </div>
+                <div class="field">
+                  <label for="plotDpi">PNG 解析度 (DPI)</label>
+                  <select id="plotDpi">
+                    <option value="150">150 DPI（網頁預覽）</option>
+                    <option value="300" selected>300 DPI（論文出版標準）</option>
+                    <option value="600">600 DPI（超高解析度）</option>
+                  </select>
+                </div>
+                <div class="field" style="justify-content:flex-end;">
+                  <label style="display:flex; align-items:center; gap:6px; padding-bottom:8px; cursor:pointer;">
+                    <input type="checkbox" id="plotTransparent" /> 透明背景輸出
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="footer-note">
+      <svg width="22" height="22" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+        <rect x="4" y="2" width="8" height="10" fill="#1c2038"/>
+        <rect x="5" y="3" width="6" height="8" fill="#6ef0c8"/>
+        <rect x="6" y="5" width="1" height="2" fill="#1c2038"/><rect x="9" y="5" width="1" height="2" fill="#1c2038"/>
+        <rect x="7" y="8" width="2" height="1" fill="#ff6699"/>
+      </svg>
+      <span>BioStat TamaLab｜100% 瀏覽器端 Pyodide (Python 3 + SciPy + Pandas + Seaborn) 運算，可直接部署於 GitHub Pages。</span>
+      <svg width="22" height="22" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+        <rect x="4" y="1" width="2" height="2" fill="#1c2038"/><rect x="10" y="1" width="2" height="2" fill="#1c2038"/>
+        <rect x="3" y="3" width="10" height="9" fill="#1c2038"/>
+        <rect x="4" y="4" width="8" height="7" fill="#ffe24a"/>
+        <rect x="5" y="6" width="1" height="2" fill="#1c2038"/><rect x="10" y="6" width="1" height="2" fill="#1c2038"/>
+        <rect x="7" y="9" width="2" height="1" fill="#ff6699"/>
+      </svg>
+    </div>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>
