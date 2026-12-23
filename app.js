@@ -32,6 +32,7 @@ const appState = {
   rangeRules: {},
   cleanReport: null,
   kitchenDishes: [],
+  plotMedianVar: null,
   lastPlotPngB64: null,
   lastPlotSvg: null,
   lastPlotMeta: {},
@@ -366,6 +367,13 @@ function renderDataPlaza(report) {
     <div class="kpi-box"><div class="kpi-num" style="color:#d97706;">${totalMissing}</div><div class="kpi-label">缺失值儲存格</div></div>
     <div class="kpi-box"><div class="kpi-num" style="color:#e11d48;">${totalFalse}</div><div class="kpi-label">False Data / 異常值</div></div>
   `;
+  const mslnColumn = report.columns.find((column) => column.name.trim().toLowerCase() === "msln");
+  if (mslnColumn) {
+    const mslnCompleteN = Math.max(0, report.n_rows - mslnColumn.missing_n);
+    $("dataKpiStrip").insertAdjacentHTML("beforeend", `
+      <div class="kpi-box"><div class="kpi-num" style="color:#2563eb;">${mslnCompleteN}</div><div class="kpi-label">MSLN 刪除缺失後樣本數（原始 N=${report.n_rows}，缺失 ${mslnColumn.missing_n}）</div></div>
+    `);
+  }
 
   // Column Metadata Table
   const metaBody = $("colMetaTable").querySelector("tbody");
@@ -552,6 +560,9 @@ function populateAnalysisSelectors(report) {
   fillSelect("survivalTimeVar", timeOptions, null, 0);
   fillSelect("survivalEventVar", eventCols, null, 0);
   fillSelect("survivalGroupVar", catCols, "不分組");
+  const medianVarIndex = numCols.findIndex((name) => name.toLowerCase() === "msln");
+  fillSelect("survivalMedianVar", numCols, null, Math.max(0, medianVarIndex));
+  syncSurvivalGroupMode();
   updateEventValueSelector("survivalEventVar", "survivalEventValue");
 
   // Plot studio
@@ -563,6 +574,12 @@ function populateAnalysisSelectors(report) {
   fillSelect("plotHueVar", catCols, "無分層", 0);
   makeChipGroup("plotMultiChips", numCols, Math.min(4, numCols.length));
   syncPlotFieldVisibility();
+}
+
+function syncSurvivalGroupMode() {
+  const mode = $("survivalGroupMode").value;
+  $("survivalGroupVarField").classList.toggle("hidden", mode !== "category");
+  $("survivalMedianVarField").classList.toggle("hidden", mode !== "median");
 }
 
 function updateEventValueSelector(eventVarId, eventValueId) {
@@ -1178,15 +1195,19 @@ async function handleRunSurvival() {
     const timeVar = $("survivalTimeVar").value;
     const eventVar = $("survivalEventVar").value;
     const eventValue = $("survivalEventValue").value;
-    const groupVar = $("survivalGroupVar").value || null;
+    const groupMode = $("survivalGroupMode").value;
+    const groupVar = groupMode === "category" ? ($("survivalGroupVar").value || null) : null;
+    const medianVar = groupMode === "median" ? ($("survivalMedianVar").value || null) : null;
     const missingMode = $("missingModeSelect").value;
     const res = await callPython("run_kaplan_meier", {
       time_var: timeVar,
       event_var: eventVar,
       event_value: eventValue,
       group_var: groupVar,
+      median_var: medianVar,
       missing_mode: missingMode,
     });
+    const grouped = Boolean(groupVar || medianVar);
     const eventValueLabel = res.event_value === "__NO_EVENT__" ? "無觀察事件（全數設限）" : res.event_value;
     const eventValueDescription = res.event_value === "__NO_EVENT__"
       ? "目前沒有觀察到事件，所有有效個案皆視為設限。"
@@ -1205,7 +1226,7 @@ async function handleRunSurvival() {
       .join("");
     const curveTables = res.groups
       .map((group) => `
-        <h4 style="margin:16px 0 8px;">${groupVar ? `組別：${escHtml(group.name)}` : "KM 估計表"}</h4>
+        <h4 style="margin:16px 0 8px;">${grouped ? `組別：${escHtml(group.name)}` : "KM 估計表"}</h4>
         ${
           group.curve.length
             ? `<div class="table-scroll">
@@ -1226,7 +1247,7 @@ async function handleRunSurvival() {
             : `<p class="kitchen-note">此組沒有觀察到事件；中位存活時間未達。</p>`
         }`)
       .join("");
-    const logrankHtml = groupVar
+    const logrankHtml = grouped
       ? res.logrank
         ? `<div class="magic-helper">
             <strong>Log-rank 組間比較：</strong>
@@ -1240,9 +1261,10 @@ async function handleRunSurvival() {
       <div class="card card-accent-violet">
         <h3 class="card-title">⌛ KM 存活分析結果：${escHtml(timeVar)} × ${escHtml(eventVar)}（事件值：${escHtml(eventValueLabel)}）</h3>
         <p>有效樣本 N = <strong>${res.n}</strong>；依缺失處理排除 ${res.excluded_n} 筆。${eventValueDescription}</p>
+        ${res.median_split ? `<p>中位數分群：${escHtml(res.median_split.variable)} 中位數 = <strong>${fmtNum(res.median_split.median, 4)}</strong>；低表現 &lt; 中位數，高表現 ≥ 中位數。</p>` : ""}
         <div class="table-scroll">
           <table class="data-table">
-            <thead><tr><th>${groupVar ? "組別" : "樣本"}</th><th>N</th><th>事件數</th><th>設限數</th><th>中位存活時間</th></tr></thead>
+            <thead><tr><th>${grouped ? "組別" : "樣本"}</th><th>N</th><th>事件數</th><th>設限數</th><th>中位存活時間</th></tr></thead>
             <tbody>${summaryRows}</tbody>
           </table>
         </div>
@@ -1257,18 +1279,114 @@ async function handleRunSurvival() {
     const medianText = res.groups
       .map((group) => `${group.name} 中位存活時間 ${group.median_survival === null ? "未達" : fmtNum(group.median_survival)}`)
       .join("；");
-    const survivalInterpretation = groupVar
+    const survivalInterpretation = grouped
       ? res.logrank
         ? `${reportPInterpretation(res.logrank.p)} ${medianText}。`
         : `目前無法估算組間 Log-rank p 值。${medianText}。`
       : `全體樣本已估計 KM 存活率。${medianText}。`;
     addKitchenDish(
       "🍮 存活時間布丁（Kaplan–Meier）",
-      `追蹤時間 ${timeVar}；事件狀態 ${eventVar}（${eventValueLabel}）；N=${res.n}，事件 ${res.groups.reduce((sum, group) => sum + group.events, 0)}，設限 ${res.groups.reduce((sum, group) => sum + group.censored, 0)}。${groupVar ? `分組：${groupVar}。` : ""}`,
+      `追蹤時間 ${timeVar}；事件狀態 ${eventVar}（${eventValueLabel}）；N=${res.n}，事件 ${res.groups.reduce((sum, group) => sum + group.events, 0)}，設限 ${res.groups.reduce((sum, group) => sum + group.censored, 0)}。${groupVar ? `分組：${groupVar}。` : medianVar ? `以 ${medianVar} 中位數分組。` : ""}`,
       survivalInterpretation,
       "KM 與 Log-rank 未調整其他變數，結果受設限機制與研究設計影響；請勿把關聯解讀為因果，也請確認事件值與追蹤時間單位設定正確。"
     );
     $("btnPlotSurvival").classList.remove("hidden");
+  } catch (err) {
+    area.innerHTML = `<div class="alert-box alert-error">⚠️ ${escHtml(err.message)}</div>`;
+  }
+}
+
+function renderCoxForestPlot(result) {
+  const width = 680;
+  const height = 220;
+  const left = 230;
+  const right = 635;
+  const axisY = 158;
+  const centerY = 93;
+  const lower = Math.max(0.000001, Math.min(1, result.ci_low) / 1.5);
+  const upper = Math.min(1000000, Math.max(1, result.ci_high) * 1.5);
+  const logMin = Math.log(lower);
+  const logMax = Math.log(upper);
+  const x = (value) => left + ((Math.log(Math.min(upper, Math.max(lower, value))) - logMin) / (logMax - logMin)) * (right - left);
+  const ticks = [0.01, 0.1, 0.25, 0.5, 1, 2, 4, 10, 100, 1000]
+    .filter((tick) => tick >= lower && tick <= upper);
+  if (!ticks.includes(1)) ticks.push(1);
+  ticks.sort((a, b) => a - b);
+  const tickMarkup = ticks.map((tick) => `
+    <line x1="${x(tick)}" y1="${axisY}" x2="${x(tick)}" y2="${axisY + 5}" stroke="#64748b" />
+    <text x="${x(tick)}" y="${axisY + 23}" text-anchor="middle" font-size="12" fill="#334155">${tick}</text>
+  `).join("");
+  return `
+    <div class="table-scroll">
+      <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Cox proportional hazards forest plot" style="width:100%; min-width:540px; max-width:760px; height:auto;">
+        <text x="20" y="34" font-size="14" font-weight="700" fill="#1e293b">MSLN 高表現 vs 低表現（參考組）</text>
+        <line x1="${x(1)}" y1="53" x2="${x(1)}" y2="${axisY}" stroke="#64748b" stroke-dasharray="5 4" />
+        <text x="20" y="${centerY + 5}" font-size="13" fill="#334155">HR（95% CI）</text>
+        <line x1="${x(result.ci_low)}" y1="${centerY}" x2="${x(result.ci_high)}" y2="${centerY}" stroke="#2563eb" stroke-width="3" />
+        <line x1="${x(result.ci_low)}" y1="${centerY - 7}" x2="${x(result.ci_low)}" y2="${centerY + 7}" stroke="#2563eb" stroke-width="2" />
+        <line x1="${x(result.ci_high)}" y1="${centerY - 7}" x2="${x(result.ci_high)}" y2="${centerY + 7}" stroke="#2563eb" stroke-width="2" />
+        <rect x="${x(result.hr) - 7}" y="${centerY - 7}" width="14" height="14" fill="#e11d48" stroke="#fff" stroke-width="2" />
+        <line x1="${left}" y1="${axisY}" x2="${right}" y2="${axisY}" stroke="#64748b" />
+        ${tickMarkup}
+        <text x="${(left + right) / 2}" y="${height - 10}" text-anchor="middle" font-size="12" fill="#334155">Hazard ratio（對數刻度；虛線 = HR 1）</text>
+      </svg>
+    </div>`;
+}
+
+async function handleRunCox() {
+  const area = $("coxResultArea");
+  area.innerHTML = "";
+  try {
+    const timeVar = $("survivalTimeVar").value;
+    const eventVar = $("survivalEventVar").value;
+    const eventValue = $("survivalEventValue").value;
+    const medianVar = $("survivalMedianVar").value;
+    const res = await callPython("run_cox_median", {
+      time_var: timeVar,
+      event_var: eventVar,
+      event_value: eventValue,
+      median_var: medianVar,
+      missing_mode: $("missingModeSelect").value,
+    });
+    const interpretation = res.hr > 1
+      ? "高表現組的估計事件瞬時風險高於低表現組。"
+      : res.hr < 1
+      ? "高表現組的估計事件瞬時風險低於低表現組。"
+      : "兩組的估計事件瞬時風險相同。";
+    area.innerHTML = `
+      <div class="card card-accent-blue">
+        <h3 class="card-title">📈 單變項 Cox 比例風險回歸：${escHtml(medianVar)} 高表現 vs 低表現</h3>
+        <p>完整個案 N = <strong>${res.n}</strong>；排除缺失資料 ${res.excluded_n} 筆。事件值「${escHtml(res.event_value)}」視為事件。${escHtml(medianVar)} 中位數 = <strong>${fmtNum(res.median_split.median, 4)}</strong>；低表現組 N=${res.groups.low.n}（事件 ${res.groups.low.events}），高表現組 N=${res.groups.high.n}（事件 ${res.groups.high.events}）。</p>
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead><tr><th>比較（參考組）</th><th>HR</th><th>95% CI</th><th>p 值</th></tr></thead>
+            <tbody><tr>
+              <td>高表現 vs 低表現（參考）</td>
+              <td><strong>${fmtNum(res.hr, 4)}</strong></td>
+              <td>[${fmtNum(res.ci_low, 4)}, ${fmtNum(res.ci_high, 4)}]</td>
+              <td>${fmtP(res.p)}</td>
+            </tr></tbody>
+          </table>
+        </div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-top:18px;">
+          <h4 style="margin:0;">Forest plot（森林圖）</h4>
+          <button id="btnDownloadCoxForest" type="button" class="btn btn-violet">📥 下載森林圖 SVG</button>
+        </div>
+        ${renderCoxForestPlot(res)}
+        <p class="magic-helper">${interpretation} ${reportPInterpretation(res.p)} HR &gt; 1 表示較高事件風險；95% CI 若跨過 1，通常表示未達雙尾 0.05 顯著水準。</p>
+        <p class="kitchen-note">使用 Efron 法處理同一時間發生的多個事件；此為未調整其他共變數的單變項模型，不能解讀為因果關係。比例風險假設尚未在本工具中檢驗。</p>
+      </div>`;
+    $("btnDownloadCoxForest").addEventListener("click", () => {
+      const svg = $("coxResultArea").querySelector("svg").outerHTML
+        .replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ');
+      downloadBlob(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }), "cox_forest_plot.svg");
+    });
+    addKitchenDish(
+      "🍲 單變項 Cox 風險燉湯",
+      `${medianVar} 高表現 vs 低表現（參考組）：HR=${fmtNum(res.hr, 3)}，95% CI [${fmtNum(res.ci_low, 3)}, ${fmtNum(res.ci_high, 3)}]，p=${fmtNum(res.p, 4)}；N=${res.n}。`,
+      `${interpretation} ${reportPInterpretation(res.p)}`,
+      "單變項 Cox 未調整其他共變數；需檢查比例風險假設。中位數切點依 MSLN 有效值計算，之後排除追蹤時間或事件狀態缺失個案。"
+    );
   } catch (err) {
     area.innerHTML = `<div class="alert-box alert-error">⚠️ ${escHtml(err.message)}</div>`;
   }
@@ -1397,6 +1515,7 @@ async function renderPlot() {
       event_var: $("plotEventVar").value,
       event_value: $("plotEventValue").value,
       hue_var: $("plotHueVar").value || null,
+      median_var: appState.plotMedianVar,
       vars_list: getCheckedValues("plotMultiChips"),
       corr_method: $("corrMethod") ? $("corrMethod").value : "pearson",
       missing_mode: $("missingModeSelect").value,
@@ -1458,6 +1577,7 @@ function downloadBlob(blob, filename) {
 function sendToPlotStudio(opts) {
   switchMainTab("plot");
   $("plotType").value = opts.plotType;
+  appState.plotMedianVar = opts.medianVar || null;
   syncPlotFieldVisibility();
   if (opts.xVar) $("plotXVar").value = opts.xVar;
   if (opts.yVar) $("plotYVar").value = opts.yVar;
@@ -1560,15 +1680,19 @@ window.addEventListener("DOMContentLoaded", () => {
   $("btnRunChisq").addEventListener("click", handleRunChisq);
   $("btnRunCorr").addEventListener("click", handleRunCorr);
   $("btnRunSurvival").addEventListener("click", handleRunSurvival);
+  $("btnRunCox").addEventListener("click", handleRunCox);
+  $("survivalGroupMode").addEventListener("change", syncSurvivalGroupMode);
   $("survivalEventVar").addEventListener("change", () => updateEventValueSelector("survivalEventVar", "survivalEventValue"));
   $("plotEventVar").addEventListener("change", () => updateEventValueSelector("plotEventVar", "plotEventValue"));
   $("btnPlotSurvival").addEventListener("click", () => {
+    const groupMode = $("survivalGroupMode").value;
     sendToPlotStudio({
       plotType: "survival_km",
       xVar: $("survivalTimeVar").value,
       eventVar: $("survivalEventVar").value,
       eventValue: $("survivalEventValue").value,
-      hueVar: $("survivalGroupVar").value,
+      hueVar: groupMode === "category" ? $("survivalGroupVar").value : null,
+      medianVar: groupMode === "median" ? $("survivalMedianVar").value : null,
     });
   });
 

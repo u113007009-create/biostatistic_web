@@ -1115,13 +1115,18 @@ def _prepare_survival_data(
     event_value: Optional[str],
     group_var: Optional[str],
     missing_mode: str,
-) -> Tuple[pd.DataFrame, str, int]:
+    median_var: Optional[str] = None,
+) -> Tuple[pd.DataFrame, str, int, Optional[Dict[str, Any]]]:
     if not time_var or not event_var:
         raise ValueError("請選擇追蹤時間欄位與事件狀態欄位。")
     if time_var == event_var:
         raise ValueError("追蹤時間欄位與事件狀態欄位必須不同。")
+    if group_var and median_var:
+        raise ValueError("請選擇類別分組或中位數分組其中一種方式。")
     if group_var and group_var in (time_var, event_var):
         raise ValueError("分組欄位必須與追蹤時間及事件狀態欄位不同。")
+    if median_var and median_var in (time_var, event_var):
+        raise ValueError("中位數分組欄位必須與追蹤時間及事件狀態欄位不同。")
 
     work_df = df.dropna() if missing_mode == "listwise" else df
     columns = {
@@ -1130,14 +1135,41 @@ def _prepare_survival_data(
     }
     if group_var:
         columns["group"] = _to_cat_series(work_df, group_var)
+    median_split = None
+    if median_var:
+        median_values = _to_numeric_series(work_df, median_var)
+        observed_median_values = median_values.dropna()
+        if observed_median_values.empty:
+            raise ValueError(f"{median_var} 欄位沒有有效數值可計算中位數。")
+        median_value = float(observed_median_values.median())
+        low_label = f"低表現（< {median_value:g}）"
+        high_label = f"高表現（≥ {median_value:g}）"
+        group_values = pd.Series(np.nan, index=work_df.index, dtype="object")
+        valid_median = median_values.notna()
+        group_values.loc[valid_median & (median_values < median_value)] = low_label
+        group_values.loc[valid_median & (median_values >= median_value)] = high_label
+        columns["group"] = group_values
+        median_split = {
+            "variable": median_var,
+            "median": median_value,
+            "low_label": low_label,
+            "high_label": high_label,
+        }
 
-    relevant = ["time", "status"] + (["group"] if group_var else [])
+    relevant = ["time", "status"]
+    if group_var:
+        relevant.append("group")
+    if median_var:
+        relevant.append("group")
     survival_df = pd.DataFrame(columns, index=work_df.index)
     if (survival_df["time"].dropna() < 0).any():
         raise ValueError("追蹤時間不可小於 0。")
     survival_df = survival_df.dropna(subset=relevant)
     if survival_df.empty:
         raise ValueError("沒有足夠的有效追蹤時間與事件狀態資料可進行存活分析。")
+    if median_var:
+        if survival_df["group"].nunique() != 2:
+            raise ValueError("此欄位的數值無法依中位數分成兩組（例如所有值都相同）；請確認欄位與資料。")
 
     statuses = survival_df["status"].drop_duplicates().tolist()
     if not statuses or len(statuses) > 2:
@@ -1161,7 +1193,7 @@ def _prepare_survival_data(
     else:
         survival_df["event"] = (survival_df["status"] == selected_event).astype(int)
     survival_df = survival_df.drop(columns=["status"])
-    return survival_df, selected_event, int(len(df) - len(survival_df))
+    return survival_df, selected_event, int(len(df) - len(survival_df)), median_split
 
 
 def _kaplan_meier_curve(times: np.ndarray, events: np.ndarray) -> Tuple[List[Dict[str, Any]], Optional[float]]:
@@ -1264,12 +1296,14 @@ def run_kaplan_meier(payload_json: str) -> str:
     event_var = payload.get("event_var")
     event_value = payload.get("event_value")
     group_var = payload.get("group_var") or None
+    median_var = payload.get("median_var") or None
     missing_mode = payload.get("missing_mode", "pairwise")
 
-    survival_df, selected_event, excluded_n = _prepare_survival_data(
-        df, time_var, event_var, event_value, group_var, missing_mode
+    survival_df, selected_event, excluded_n, median_split = _prepare_survival_data(
+        df, time_var, event_var, event_value, group_var, missing_mode, median_var
     )
-    if group_var:
+    has_groups = bool(group_var or median_var)
+    if has_groups:
         group_items = list(survival_df.groupby("group", sort=False))
     else:
         group_items = [("全部樣本", survival_df)]
@@ -1291,17 +1325,145 @@ def run_kaplan_meier(payload_json: str) -> str:
             "curve_truncated": len(curve) > curve_limit,
         })
 
-    logrank = _logrank_test(survival_df) if group_var else None
+    logrank = _logrank_test(survival_df) if has_groups else None
     return json.dumps(_clean_json_val({
         "time_var": time_var,
         "event_var": event_var,
         "event_value": selected_event,
         "group_var": group_var,
+        "median_var": median_var,
+        "median_split": median_split,
         "n": int(len(survival_df)),
         "excluded_n": excluded_n,
         "groups": groups,
         "logrank": logrank,
         "missing_mode": missing_mode,
+    }))
+
+
+def _cox_efron_score_information(
+    beta: float,
+    times: np.ndarray,
+    events: np.ndarray,
+    predictor: np.ndarray,
+) -> Tuple[float, float]:
+    score = 0.0
+    information = 0.0
+    event_times = np.unique(times[events == 1])
+    for event_time in event_times:
+        risk_mask = times >= event_time
+        death_mask = (times == event_time) & (events == 1)
+        risk_x = predictor[risk_mask]
+        death_x = predictor[death_mask]
+        death_count = len(death_x)
+        risk_weights = np.exp(beta * risk_x)
+        death_weights = np.exp(beta * death_x)
+        risk_sums = (
+            float(np.sum(risk_weights)),
+            float(np.sum(risk_weights * risk_x)),
+            float(np.sum(risk_weights * risk_x * risk_x)),
+        )
+        death_sums = (
+            float(np.sum(death_weights)),
+            float(np.sum(death_weights * death_x)),
+            float(np.sum(death_weights * death_x * death_x)),
+        )
+        score += float(np.sum(death_x))
+        for tied_index in range(death_count):
+            fraction = tied_index / death_count
+            denominator = risk_sums[0] - fraction * death_sums[0]
+            if denominator <= 0:
+                raise ValueError("Cox 模型的風險集無法估算，請檢查追蹤時間與事件編碼。")
+            mean = (risk_sums[1] - fraction * death_sums[1]) / denominator
+            second_moment = (risk_sums[2] - fraction * death_sums[2]) / denominator
+            score -= mean
+            information += second_moment - mean * mean
+    return score, information
+
+
+def run_cox_median(payload_json: str) -> str:
+    payload = json.loads(payload_json)
+    df = _get_clean_df()
+    time_var = payload.get("time_var")
+    event_var = payload.get("event_var")
+    event_value = payload.get("event_value")
+    median_var = payload.get("median_var")
+    missing_mode = payload.get("missing_mode", "pairwise")
+
+    survival_df, selected_event, excluded_n, median_split = _prepare_survival_data(
+        df, time_var, event_var, event_value, None, missing_mode, median_var
+    )
+    if not median_split:
+        raise ValueError("請選擇連續數值欄位作為中位數分組變數。")
+    if int(survival_df["event"].sum()) == 0:
+        raise ValueError("有效樣本中沒有事件發生，無法估計 Cox 回歸。請確認事件值設定。")
+
+    low_label = median_split["low_label"]
+    high_label = median_split["high_label"]
+    group_values = survival_df["group"].to_numpy()
+    predictor = (group_values == high_label).astype(float)
+    times = survival_df["time"].to_numpy(dtype=float)
+    events = survival_df["event"].to_numpy(dtype=int)
+
+    beta = 0.0
+    converged = False
+    for _ in range(100):
+        score, information = _cox_efron_score_information(beta, times, events, predictor)
+        if not math.isfinite(information) or information <= 1e-12:
+            raise ValueError("Cox 模型無法識別高低組的風險差異；可能是事件數不足或資料完全分離。")
+        step = score / information
+        if not math.isfinite(step):
+            raise ValueError("Cox 模型估計不穩定，請檢查分組與事件資料。")
+        if abs(step) < 1e-9:
+            converged = True
+            break
+        beta += step
+        if abs(beta) > 50:
+            raise ValueError("Cox 模型未收斂，可能因某一組沒有事件而發生完全分離。")
+
+    if not converged:
+        raise ValueError("Cox 模型在 100 次迭代內未收斂，請檢查樣本數與事件分布。")
+
+    _, information = _cox_efron_score_information(beta, times, events, predictor)
+    standard_error = math.sqrt(1.0 / information)
+    z_value = beta / standard_error
+    p_value = float(2.0 * stats.norm.sf(abs(z_value)))
+    z_critical = float(stats.norm.ppf(0.975))
+    ci_log_low = beta - z_critical * standard_error
+    ci_log_high = beta + z_critical * standard_error
+    if max(abs(ci_log_low), abs(ci_log_high)) > 700:
+        raise ValueError("Cox 模型信賴區間過寬，請增加事件數或檢查分組。")
+
+    low_mask = group_values == low_label
+    high_mask = group_values == high_label
+    group_summary = {
+        "low": {
+            "n": int(np.sum(low_mask)),
+            "events": int(np.sum(events[low_mask])),
+            "censored": int(np.sum(low_mask) - np.sum(events[low_mask])),
+        },
+        "high": {
+            "n": int(np.sum(high_mask)),
+            "events": int(np.sum(events[high_mask])),
+            "censored": int(np.sum(high_mask) - np.sum(events[high_mask])),
+        },
+    }
+    return json.dumps(_clean_json_val({
+        "time_var": time_var,
+        "event_var": event_var,
+        "event_value": selected_event,
+        "median_split": median_split,
+        "groups": group_summary,
+        "n": int(len(survival_df)),
+        "excluded_n": excluded_n,
+        "beta": beta,
+        "se": standard_error,
+        "z": z_value,
+        "hr": math.exp(beta),
+        "ci_low": math.exp(ci_log_low),
+        "ci_high": math.exp(ci_log_high),
+        "p": p_value,
+        "ties_method": "Efron",
     }))
 
 
@@ -1411,11 +1573,12 @@ def render_seaborn_plot(config_json: str) -> str:
     elif plot_type == "survival_km":
         event_var: Optional[str] = cfg.get("event_var") or None
         event_value = cfg.get("event_value")
-        plot_df, _, _ = _prepare_survival_data(
-            df, x_var, event_var, event_value, hue_var, missing_mode
+        median_var: Optional[str] = cfg.get("median_var") or None
+        plot_df, _, _, _ = _prepare_survival_data(
+            df, x_var, event_var, event_value, hue_var, missing_mode, median_var
         )
 
-        if hue_var:
+        if hue_var or median_var:
             group_items = [
                 (str(group_name), group_data)
                 for group_name, group_data in plot_df.groupby("group", sort=False)
@@ -1439,7 +1602,7 @@ def render_seaborn_plot(config_json: str) -> str:
                 step_y.append(step_y[-1])
 
             color = colors[idx]
-            label = group_name if hue_var else "_nolegend_"
+            label = group_name if (hue_var or median_var) else "_nolegend_"
             ax.step(step_x, step_y, where="post", color=color, linewidth=2.2, label=label)
 
             censored_times = group_times[group_events == 0]

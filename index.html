@@ -152,7 +152,7 @@
           <rect x="6" y="5" width="1" height="2" fill="#1c2038"/><rect x="9" y="5" width="1" height="2" fill="#1c2038"/>
           <rect x="7" y="8" width="2" height="1" fill="#1c2038"/>
         </svg>
-        2. 統計分析室（含 KM 存活分析）
+        2. 統計分析室（含 KM / Cox 存活分析）
       </button>
       <button class="park-tab" data-tab="plot">
         <svg width="20" height="20" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
@@ -300,7 +300,7 @@
           <button class="sub-tab" data-stat="anova">🎯 單因子 ANOVA</button>
           <button class="sub-tab" data-stat="chisq">🧩 卡方檢定</button>
           <button class="sub-tab" data-stat="corr">🔗 相關分析</button>
-          <button class="sub-tab" data-stat="survival">⌛ KM 存活分析</button>
+          <button class="sub-tab" data-stat="survival">⌛ KM / Cox 存活分析</button>
         </div>
 
         <!-- 1. Descriptive -->
@@ -465,7 +465,7 @@
 
         <div id="stat-panel-survival" class="stat-subpanel hidden">
           <div class="card card-accent-violet">
-            <h2 class="card-title">⌛ Kaplan–Meier 存活分析與 Log-rank 檢定</h2>
+            <h2 class="card-title">⌛ KM 存活分析、Log-rank 與 Cox 回歸</h2>
             <div class="form-grid">
               <div class="field">
                 <label for="survivalTimeVar">追蹤時間（數值欄位）</label>
@@ -480,19 +480,33 @@
                 <select id="survivalEventValue"></select>
               </div>
               <div class="field">
+                <label for="survivalGroupMode">KM 分組方式</label>
+                <select id="survivalGroupMode">
+                  <option value="none">不分組（僅全體 KM）</option>
+                  <option value="category">既有類別欄位分組</option>
+                  <option value="median" selected>連續欄位中位數分組</option>
+                </select>
+              </div>
+              <div class="field" id="survivalGroupVarField">
                 <label for="survivalGroupVar">分組變數（選填）</label>
                 <select id="survivalGroupVar"></select>
               </div>
+              <div class="field" id="survivalMedianVarField">
+                <label for="survivalMedianVar">用來切分高低表現的連續變數</label>
+                <select id="survivalMedianVar"></select>
+              </div>
             </div>
             <p class="magic-helper">
-              系統會辨識數值追蹤時間與二元狀態欄位候選；狀態欄可用 0/1 或兩種文字類別，請明確選擇代表事件發生的值，其餘值視為設限。缺失的分析欄位會依上方 Pairwise / Listwise 設定排除。
+              中位數分組規則：小於中位數為低表現組，大於或等於中位數為高表現組；缺少追蹤時間、事件狀態或分組變數的個案會排除。請依資料定義選擇事件值（常見編碼為 1=事件、0=設限，但務必確認原始資料說明）。
             </p>
             <div style="margin-top:16px; display:flex; gap:10px; flex-wrap:wrap;">
               <button id="btnRunSurvival" class="btn btn-pink">▶ 執行 KM 存活統計</button>
+              <button id="btnRunCox" class="btn btn-blue">▶ 執行單變項 Cox（高表現 vs 低表現）</button>
               <button id="btnPlotSurvival" class="btn btn-violet hidden">🎨 繪製 KM 存活曲線</button>
             </div>
           </div>
           <div id="survivalResultArea"></div>
+            <div id="coxResultArea"></div>
         </div>
       </div>
     </section>
@@ -507,7 +521,7 @@
           <button id="btnClearKitchenReport" class="btn btn-outline btn-sm" type="button">清空菜單</button>
         </div>
         <div id="kitchenEmpty" class="kitchen-empty">
-          目前還沒有上菜。先到「統計分析室」執行描述統計、t 檢定、ANOVA、卡方、相關或 KM 存活分析，報告會自動出現在這裡。
+          目前還沒有上菜。先到「統計分析室」執行描述統計、t 檢定、ANOVA、卡方、相關、KM 或 Cox 存活分析，報告會自動出現在這裡。
         </div>
         <div id="kitchenReportList" aria-live="polite"></div>
         <p class="kitchen-disclaimer">提醒：統計顯著不等於實務或臨床重要，也不代表因果關係；請搭配研究設計與專業判斷解讀。</p>
