@@ -1142,12 +1142,12 @@ def _prepare_survival_data(
         if observed_median_values.empty:
             raise ValueError(f"{median_var} 欄位沒有有效數值可計算中位數。")
         median_value = float(observed_median_values.median())
-        low_label = f"低表現（< {median_value:g}）"
-        high_label = f"高表現（≥ {median_value:g}）"
+        low_label = f"低表現（≤ {median_value:g}）"
+        high_label = f"高表現（> {median_value:g}）"
         group_values = pd.Series(np.nan, index=work_df.index, dtype="object")
         valid_median = median_values.notna()
-        group_values.loc[valid_median & (median_values < median_value)] = low_label
-        group_values.loc[valid_median & (median_values >= median_value)] = high_label
+        group_values.loc[valid_median & (median_values <= median_value)] = low_label
+        group_values.loc[valid_median & (median_values > median_value)] = high_label
         columns["group"] = group_values
         median_split = {
             "variable": median_var,

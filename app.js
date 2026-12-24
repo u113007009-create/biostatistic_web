@@ -1261,7 +1261,7 @@ async function handleRunSurvival() {
       <div class="card card-accent-violet">
         <h3 class="card-title">⌛ KM 存活分析結果：${escHtml(timeVar)} × ${escHtml(eventVar)}（事件值：${escHtml(eventValueLabel)}）</h3>
         <p>有效樣本 N = <strong>${res.n}</strong>；依缺失處理排除 ${res.excluded_n} 筆。${eventValueDescription}</p>
-        ${res.median_split ? `<p>中位數分群：${escHtml(res.median_split.variable)} 中位數 = <strong>${fmtNum(res.median_split.median, 4)}</strong>；低表現 &lt; 中位數，高表現 ≥ 中位數。</p>` : ""}
+        ${res.median_split ? `<p>中位數分群：${escHtml(res.median_split.variable)} 中位數 = <strong>${fmtNum(res.median_split.median, 4)}</strong>；低表現 ≤ 中位數，高表現 &gt; 中位數。</p>` : ""}
         <div class="table-scroll">
           <table class="data-table">
             <thead><tr><th>${grouped ? "組別" : "樣本"}</th><th>N</th><th>事件數</th><th>設限數</th><th>中位存活時間</th></tr></thead>
@@ -1385,7 +1385,7 @@ async function handleRunCox() {
       "🍲 單變項 Cox 風險燉湯",
       `${medianVar} 高表現 vs 低表現（參考組）：HR=${fmtNum(res.hr, 3)}，95% CI [${fmtNum(res.ci_low, 3)}, ${fmtNum(res.ci_high, 3)}]，p=${fmtNum(res.p, 4)}；N=${res.n}。`,
       `${interpretation} ${reportPInterpretation(res.p)}`,
-      "單變項 Cox 未調整其他共變數；需檢查比例風險假設。中位數切點依 MSLN 有效值計算，之後排除追蹤時間或事件狀態缺失個案。"
+      "單變項 Cox 未調整其他共變數；需檢查比例風險假設。中位數切點依 MSLN 有效值計算，等於中位數者歸入低表現組。"
     );
   } catch (err) {
     area.innerHTML = `<div class="alert-box alert-error">⚠️ ${escHtml(err.message)}</div>`;
